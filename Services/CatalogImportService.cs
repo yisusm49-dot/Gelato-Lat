@@ -196,7 +196,13 @@ public class CatalogImportService(
                 ct.ThrowIfCancellationRequested();
 
                 var page = await stremio
-                    .GetCatalogMetasAsync(catalogId, type, search: null, skip: skip)
+                    .GetCatalogMetasAsync(
+                        catalogId,
+                        type,
+                        search: null,
+                        skip: skip,
+                        cancellationToken: ct
+                    )
                     .ConfigureAwait(false);
 
                 if (page.Count == 0)
@@ -284,6 +290,10 @@ public class CatalogImportService(
                                         Interlocked.Increment(ref failed);
                                     }
                                 }
+                                catch (OperationCanceledException) when (innerCt.IsCancellationRequested)
+                                {
+                                    throw;
+                                }
                                 catch (Exception ex)
                                 {
                                     Interlocked.Increment(ref failed);
@@ -347,6 +357,10 @@ public class CatalogImportService(
                 failed
             );
             outcome = "completed";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (OperationCanceledException ex)
         {

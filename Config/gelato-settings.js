@@ -100,6 +100,7 @@ export default function (view) {
   const chkImportPeople = page.querySelector('#chkImportPeople');
   const txtPeopleLimit = page.querySelector('#txtPeopleLimit');
   const txtMetaConcurrency = page.querySelector('#txtMetaConcurrency');
+  const txtAddonRequestIntervalMs = page.querySelector('#txtAddonRequestIntervalMs');
   const chkPersonRemoteTitles = page.querySelector('#chkPersonRemoteTitles');
   const chkHideUnplayedSearchTitles = page.querySelector('#chkHideUnplayedSearchTitles');
   const chkPreProbe = page.querySelector('#chkPreProbe');
@@ -1022,21 +1023,22 @@ export default function (view) {
       if (txtFFmpegAnalyzeDuration) txtFFmpegAnalyzeDuration.value = cfg.FFmpegAnalyzeDuration || "5M";
       if (txtFFmpegProbeSize) txtFFmpegProbeSize.value = cfg.FFmpegProbeSize || "25M";
       if (chkEnableJavaScriptInjection) chkEnableJavaScriptInjection.checked = cfg.EnableJavaScriptInjection || false;
-      if (chkLazyImages) chkLazyImages.checked = cfg.LazyImages ?? false;
+      if (chkLazyImages) chkLazyImages.checked = cfg.LazyImages ?? true;
       if (chkPreferRelayRoute) chkPreferRelayRoute.checked = cfg.PreferRelayRoute ?? true;
-      if (chkImportPeople) chkImportPeople.checked = cfg.ImportPeople ?? true;
+      if (chkImportPeople) chkImportPeople.checked = cfg.ImportPeople ?? false;
       if (txtPeopleLimit) txtPeopleLimit.value = cfg.PeopleLimit ?? 0;
       if (txtMetaConcurrency) txtMetaConcurrency.value = cfg.MetaConcurrency ?? 4;
+      if (txtAddonRequestIntervalMs) txtAddonRequestIntervalMs.value = cfg.AddonRequestIntervalMs ?? 2000;
       if (chkPersonRemoteTitles) chkPersonRemoteTitles.checked = cfg.PersonRemoteTitles ?? true;
       chkHideUnplayedSearchTitles.checked = cfg.HideUnplayedSearchTitles ?? false;
       showPersonRemoteTitles();
-      if (chkPreProbe) chkPreProbe.checked = cfg.PreProbe ?? true;
+      if (chkPreProbe) chkPreProbe.checked = cfg.PreProbe ?? false;
       chkRefreshVersionsAfterProbe.checked = cfg.RefreshVersionsAfterProbe ?? true;
       showRefreshVersions();
       showInjectorMissing();
       if (chkPlaybackFailover) chkPlaybackFailover.checked = cfg.PlaybackFailover ?? false;
-      if (chkRemuxDbEnabled) chkRemuxDbEnabled.checked = cfg.RemuxDbEnabled ?? true;
-      if (chkRemuxDbContribute) chkRemuxDbContribute.checked = cfg.RemuxDbContribute ?? true;
+      if (chkRemuxDbEnabled) chkRemuxDbEnabled.checked = cfg.RemuxDbEnabled ?? false;
+      if (chkRemuxDbContribute) chkRemuxDbContribute.checked = cfg.RemuxDbContribute ?? false;
 
       // User Overrides Logic
       await loadUsers();
@@ -1080,6 +1082,8 @@ export default function (view) {
       cfg.ImportPeople = chkImportPeople.checked;
       cfg.PeopleLimit = txtPeopleLimit.value !== '' ? parseInt(txtPeopleLimit.value) || 0 : 0;
       cfg.MetaConcurrency = txtMetaConcurrency.value !== '' ? Math.max(1, parseInt(txtMetaConcurrency.value) || 4) : 4;
+      const intervalMs = txtAddonRequestIntervalMs.valueAsNumber;
+      cfg.AddonRequestIntervalMs = Number.isInteger(intervalMs) ? Math.max(0, Math.min(30000, intervalMs)) : 2000;
       cfg.PersonRemoteTitles = chkPersonRemoteTitles.checked;
       cfg.HideUnplayedSearchTitles = chkHideUnplayedSearchTitles.checked;
       cfg.PreProbe = chkPreProbe.checked;
