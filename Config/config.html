@@ -163,6 +163,12 @@
                 <input type="number" id="txtMetaConcurrency" class="emby-input" min="1" max="16" />
                 <div class="fieldDescription">How many titles the catalog import asks the addon for at once. The LAT-ADD nodes are small (2 vCPU): more is not faster, only harsher on them.</div>
               </div>
+
+              <div class="inputContainer">
+                <label class="inputLabel inputLabelUnfocused" for="txtAddonRequestIntervalMs">Time between addon API requests (ms)</label>
+                <input type="number" id="txtAddonRequestIntervalMs" class="emby-input" min="0" max="30000" />
+                <div class="fieldDescription">Minimum spacing for manifest, catalogs, metadata, streams and subtitle lists on the same addon origin. The default is 2000 ms. Use 0 to disable spacing.</div>
+              </div>
             </div>
 
             <div class="gelatoCard">

@@ -1278,7 +1278,7 @@ public sealed class GelatoManager(
             }
 
             var lookupId = meta.ImdbId ?? meta.Id;
-            meta = await cfg.Stremio!.GetMetaAsync(meta).ConfigureAwait(false);
+            meta = await cfg.Stremio!.GetMetaAsync(meta, cancellationToken: ct).ConfigureAwait(false);
 
             if (meta is null)
             {

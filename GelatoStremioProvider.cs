@@ -24,7 +24,7 @@ public class GelatoStremioProvider(
     };
 
     private static readonly TimeSpan MetaCacheTtl = TimeSpan.FromMinutes(5);
-    // Retry-After is honoured up to this: an addon asking for an hour is not waited for.
+    // Limits the time a request waits to retry a 5xx. The HTTP handler handles 429 separately.
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<
         string,
@@ -59,7 +59,7 @@ public class GelatoStremioProvider(
 
     private HttpClient NewClient()
     {
-        var c = http.CreateClient(nameof(GelatoStremioProvider));
+        var c = http.CreateClient(nameof(Services.AddonRequestHandler));
         c.Timeout = TimeSpan.FromSeconds(30);
         c.DefaultRequestHeaders.UserAgent.TryParseAdd(GelatoPlugin.UserAgent);
         return c;
@@ -106,10 +106,9 @@ public class GelatoStremioProvider(
 
         try
         {
-            var c = NewClient();
+            using var c = NewClient();
 
-            // The addon's nodes are small (2 vCPU): a 429 or a 5xx is a busy moment, not a dead
-            // addon. Asked again after a short, growing wait, honouring Retry-After (fork §3.4).
+            // Retry transient server errors. A 429 starts a cooldown shared by all addon requests.
             HttpResponseMessage resp;
             for (var attempt = 1; ; attempt++)
             {
@@ -118,17 +117,9 @@ public class GelatoStremioProvider(
                     request.Headers.UserAgent.ParseAdd(userAgent);
                 resp = await c
                     .SendAsync(request, cancellationToken)
-                    .ConfigureAwait(false); // No using statement
+                    .ConfigureAwait(false);
 
-                if (resp.IsSuccessStatusCode || attempt >= 3)
-                    break;
-
-                if (
-                    resp.StatusCode is not (
-                        HttpStatusCode.TooManyRequests
-                            or >= HttpStatusCode.InternalServerError
-                    )
-                )
+                if (attempt >= 3 || resp.StatusCode < HttpStatusCode.InternalServerError)
                     break;
 
                 var delay = RetryDelay(resp.Headers.RetryAfter?.Delta, attempt);
@@ -318,7 +309,8 @@ public class GelatoStremioProvider(
     public async Task<StremioMeta?> GetMetaAsync(
         string id,
         StremioMediaType mediaType,
-        TimeSpan? ttl = null
+        TimeSpan? ttl = null,
+        CancellationToken cancellationToken = default
     )
     {
         var cached = GetCachedMeta(id);
@@ -326,7 +318,8 @@ public class GelatoStremioProvider(
             return cached;
 
         var url = BuildUrl(["meta", mediaType.ToString().ToLower(), id]);
-        var r = await GetJsonAsync<StremioMetaResponse>(url);
+        var r = await GetJsonAsync<StremioMetaResponse>(url, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
         if (r?.Meta is { } meta)
             _metaCache[id] = (meta, DateTime.UtcNow.Add(ttl ?? MetaCacheTtl));
         return r?.Meta;
@@ -339,9 +332,14 @@ public class GelatoStremioProvider(
     /// and answers 404 for an IMDb id - so asking for one id alone can fail although the addon has
     /// the meta under the other one.
     /// </summary>
-    public async Task<StremioMeta?> GetMetaAsync(StremioMeta meta, TimeSpan? ttl = null)
+    public async Task<StremioMeta?> GetMetaAsync(
+        StremioMeta meta,
+        TimeSpan? ttl = null,
+        CancellationToken cancellationToken = default
+    )
     {
-        return await GetMetaAsync([meta.ImdbId, meta.Id], meta.Type, ttl).ConfigureAwait(false);
+        return await GetMetaAsync([meta.ImdbId, meta.Id], meta.Type, ttl, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -389,7 +387,7 @@ public class GelatoStremioProvider(
     public static bool HasMetaId(IReadOnlyDictionary<string, string> providerIds) =>
         MetaIdCandidates(providerIds).Any(id => !string.IsNullOrWhiteSpace(id));
 
-    /// <inheritdoc cref="GetMetaAsync(StremioMeta, TimeSpan?)"/>
+    /// <inheritdoc cref="GetMetaAsync(StremioMeta, TimeSpan?, CancellationToken)"/>
     public async Task<StremioMeta?> GetMetaAsync(
         IReadOnlyDictionary<string, string> providerIds,
         StremioMediaType mediaType,
@@ -425,7 +423,8 @@ public class GelatoStremioProvider(
     private async Task<StremioMeta?> GetMetaAsync(
         IEnumerable<string?> ids,
         StremioMediaType mediaType,
-        TimeSpan? ttl = null
+        TimeSpan? ttl = null,
+        CancellationToken cancellationToken = default
     )
     {
         var candidates = ids.Where(id => !string.IsNullOrWhiteSpace(id))
@@ -438,7 +437,9 @@ public class GelatoStremioProvider(
 
         if (candidates.Count > 1)
         {
-            var prefixes = await MetaIdPrefixesAsync(mediaType).ConfigureAwait(false);
+            var prefixes = await MetaIdPrefixesAsync(mediaType)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
             if (prefixes.Count > 0)
                 candidates = candidates
                     .OrderByDescending(id =>
@@ -452,11 +453,17 @@ public class GelatoStremioProvider(
             var last = i == candidates.Count - 1;
             try
             {
-                var meta = await GetMetaAsync(candidates[i], mediaType, ttl).ConfigureAwait(false);
+                var meta = await GetMetaAsync(candidates[i], mediaType, ttl, cancellationToken)
+                    .ConfigureAwait(false);
                 if (meta is not null || last)
                     return meta;
             }
-            catch (Exception ex) when (!last)
+            catch (Exception ex)
+                when (
+                    !last
+                    && !cancellationToken.IsCancellationRequested
+                    && ex is not HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
+                )
             {
                 // The line below says a fallback follows; the exception is for debugging.
                 log.LogDebug(
@@ -1012,19 +1019,29 @@ public class GelatoStremioProvider(
 
     public async Task<List<StremioSubtitle>> GetSubtitlesAsync(
         string id,
-        StremioMediaType mediaType
+        StremioMediaType mediaType,
+        CancellationToken cancellationToken = default
     )
     {
+        var manifest = await GetManifestAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (
+            manifest?.Resources is { } resources
+            && !resources.Any(r => string.Equals(r.Name, "subtitles", StringComparison.OrdinalIgnoreCase))
+        )
+            return [];
+
         var url = BuildUrl(["subtitles", mediaType.ToString().ToLower(), id]);
-        var r = await GetJsonAsync<StremioSubtitleResponse>(url);
-        return r.Subtitles;
+        var r = await GetJsonAsync<StremioSubtitleResponse>(url, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        return r.Subtitles ?? [];
     }
 
     public async Task<IReadOnlyList<StremioMeta>> GetCatalogMetasAsync(
         string id,
         string mediaType,
         string? search = null,
-        int? skip = null
+        int? skip = null,
+        CancellationToken cancellationToken = default
     )
     {
         var extras = new List<string>();
@@ -1035,17 +1052,19 @@ public class GelatoStremioProvider(
 
         // seen maybe one type thats capital, but thats their issue
         var url = BuildUrl(["catalog", mediaType.ToLower(), id], extras);
-        var r = await GetJsonAsync<StremioCatalogResponse>(url);
+        var r = await GetJsonAsync<StremioCatalogResponse>(url, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
         return r?.Metas ?? [];
     }
 
     public async Task<IReadOnlyList<StremioMeta>> SearchAsync(
         string query,
         StremioMediaType mediaType,
-        int? skip = null
+        int? skip = null,
+        CancellationToken cancellationToken = default
     )
     {
-        var manifest = await GetManifestAsync();
+        var manifest = await GetManifestAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
         if (manifest == null)
             return [];
 
@@ -1065,7 +1084,14 @@ public class GelatoStremioProvider(
             return [];
         }
 
-        return await GetCatalogMetasAsync(catalog.Id, mediaType.ToString(), query, skip);
+        return await GetCatalogMetasAsync(
+                catalog.Id,
+                mediaType.ToString(),
+                query,
+                skip,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 }
 

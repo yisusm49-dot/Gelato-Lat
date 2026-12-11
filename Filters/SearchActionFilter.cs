@@ -78,7 +78,15 @@ public class SearchActionFilter(
         // The catalogs are asked first and awaited after Jellyfin's own search has run: neither
         // half needs the other's answer, the library's takes 45 to 70 ms and the addon's 25 ms
         // to two seconds, so one after the other a search waited for both.
-        var addon = SearchMetasAsync(searchTerm, requestedTypes, cfg, stremio, userId, folders);
+        var addon = SearchMetasAsync(
+            searchTerm,
+            requestedTypes,
+            cfg,
+            stremio,
+            userId,
+            folders,
+            ctx.HttpContext.RequestAborted
+        );
 
         // A client asks for every type it wants in one request: the web client's global search
         // sends Movie, Series, Episode, BoxSet, TvChannel and more together. Answering all of it
@@ -415,7 +423,8 @@ public class SearchActionFilter(
         PluginConfiguration cfg,
         GelatoStremioProvider stremio,
         Guid userId,
-        Dictionary<BaseItemKind, Folder> folders
+        Dictionary<BaseItemKind, Folder> folders,
+        CancellationToken ct
     )
     {
         var tasks = new List<(StremioMediaType Type, Task<IReadOnlyList<StremioMeta>> Task)>();
@@ -435,7 +444,10 @@ public class SearchActionFilter(
         if (requestedTypes.Contains(BaseItemKind.Movie) && movieFolder is not null)
         {
             tasks.Add(
-                (StremioMediaType.Movie, stremio.SearchAsync(searchTerm, StremioMediaType.Movie))
+                (
+                    StremioMediaType.Movie,
+                    stremio.SearchAsync(searchTerm, StremioMediaType.Movie, cancellationToken: ct)
+                )
             );
         }
         else if (requestedTypes.Contains(BaseItemKind.Movie))
@@ -448,7 +460,10 @@ public class SearchActionFilter(
         if (requestedTypes.Contains(BaseItemKind.Series) && seriesFolder is not null)
         {
             tasks.Add(
-                (StremioMediaType.Series, stremio.SearchAsync(searchTerm, StremioMediaType.Series))
+                (
+                    StremioMediaType.Series,
+                    stremio.SearchAsync(searchTerm, StremioMediaType.Series, cancellationToken: ct)
+                )
             );
         }
         else if (requestedTypes.Contains(BaseItemKind.Series))
@@ -471,6 +486,10 @@ public class SearchActionFilter(
             {
                 lists.Add((await task).ToList());
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // Observe both catalog tasks before passing the cancellation to the action.
+            }
             catch (Exception ex)
             {
                 failures.Add(ex);
@@ -483,6 +502,7 @@ public class SearchActionFilter(
             }
         }
 
+        ct.ThrowIfCancellationRequested();
         if (failures.Count > 0 && failures.Count == tasks.Count)
             ExceptionDispatchInfo.Capture(failures[0]).Throw();
 

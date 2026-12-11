@@ -55,6 +55,14 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<GelatoManager>();
         services.AddSingleton<ItemWriteCounter>();
         services.AddSingleton<GelatoCache>();
+        services
+            .AddHttpClient(nameof(AddonRequestHandler))
+            .AddHttpMessageHandler(() =>
+                new AddonRequestHandler(() =>
+                    GelatoPlugin.Instance?.Configuration.AddonRequestIntervalMs
+                    ?? PluginConfiguration.DefaultAddonRequestIntervalMs
+                )
+            );
         services.DecorateSingle<IItemPersistenceService, ItemPersistenceServiceDecorator>();
         services.DecorateSingle<IItemRepository, GelatoItemRepository>();
         services.AddSingleton(sp => (GelatoItemRepository)sp.GetRequiredService<IItemRepository>());
