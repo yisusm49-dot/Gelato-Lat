@@ -88,7 +88,7 @@ public sealed class QualityPreviewController(ILibraryManager library) : Controll
                     var destination = owned ? managed : local;
                     if (video is Movie movie)
                     {
-                        foreach (var id in ProviderIds(movie))
+                        foreach (var id in QualityPath.ProviderIds(movie.ProviderIds))
                             destination.Add(new LibrarySlot(target, id));
                     }
                     else if (
@@ -99,7 +99,7 @@ public sealed class QualityPreviewController(ILibraryManager library) : Controll
                         && shows.TryGetValue(ep.SeriesId, out var show)
                     )
                     {
-                        foreach (var id in ProviderIds(show))
+                        foreach (var id in QualityPath.ProviderIds(show.ProviderIds))
                         {
                             destination.Add(new LibrarySlot(target, id, season, number));
                             // A single file can contain more than one episode.
@@ -115,24 +115,6 @@ public sealed class QualityPreviewController(ILibraryManager library) : Controll
         catch (Exception ex) when (ex is ArgumentException or InvalidDataException)
         {
             return BadRequest(ex.Message);
-        }
-    }
-
-    private static readonly (string Name, string Prefix)[] Providers =
-    [
-        ("Imdb", ""),
-        ("Tmdb", "tmdb:"),
-        ("Tvdb", "tvdb:"),
-        ("Stremio", ""),
-    ];
-
-    private static IEnumerable<string> ProviderIds(BaseItem item)
-    {
-        foreach (var (name, prefix) in Providers)
-        {
-            var id = item.GetProviderId(name);
-            if (!string.IsNullOrWhiteSpace(id))
-                yield return prefix + id;
         }
     }
 }

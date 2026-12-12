@@ -31,3 +31,15 @@ If the regular movie and regular episode 1 are local, `Add` lists the 4K movie, 
 - The preview assumes a completed Jellyfin scan. It skips virtual items and .strm links, and does not open files to verify readability. Incorrect or missing provider IDs and differing episode numbering can produce false gaps.
 - This build has no live availability feed, automatic writer or hourly trigger for the four libraries. Existing catalog imports use the original routing and can mix qualities. Keep them disabled for a split-library trial.
 - The tier filter applies to the new library-specific placeholder paths only. An unknown resolution or conflicting labels are excluded. A controlled playback test with both qualities and a restricted Jellyfin user is required before rollout.
+
+## Isolated validation on Jellyfin 12.4.0
+
+The offline trial used a separate fixture build to seed synthetic entries. The fixture controller is outside the plugin repository. The normal plugin still offers preview only. The trial used two test accounts and four separate library roots. Jellyfin controlled library access.
+
+- A regular-only account saw the regular movie and show. Requests for the 4K movie, its playback information and the 4K show returned HTTP 404. The unrestricted account saw both copies.
+- The local episode stayed in place. The scoped episode plan inserted only missing approved slots even with duplicate and extra episodes in the metadata. Repeating the test produced the same identities. A library scan retained all 14 test items.
+- Direct-play requests at offsets 0 and 49,000 returned HTTP 206. All 12 sampled ranges matched the expected local 1080p or 2160p fixture bytes across movies, episodes and the two accounts.
+- A scan with the initial fetcher defaults generated 19 metadata calls against the mock addon, which returned empty metadata. With remote metadata and image fetchers disabled for the four scratch libraries, the repeated trial generated no metadata calls. This is a synthetic comparison. Keep local metadata readers available and verify actual fetcher settings before using shared production libraries.
+- Adding a regular movie file and one regular episode produced exactly two replacement candidates. Their 4K copies were unaffected. The preview did not remove any items.
+
+The live feed, correct provider aliases, automatic retirement with watch-state transfer, and hourly scheduling still require validation. A safe production configuration must prevent the generic series extension and catalog jobs from filling unapproved slots.

@@ -66,6 +66,9 @@ public sealed class GelatoSeriesProvider : IRemoteMetadataProvider<Series, Serie
             return;
         }
 
+        if (LatAdd.QualityPath.IsScoped(series.Path))
+            return;
+
         // After the checks above: every item's refresh passes through here, and warning for each
         // movie of a library scan says nothing new.
         var cfg = GelatoPlugin.Instance!.GetConfig(Guid.Empty);
