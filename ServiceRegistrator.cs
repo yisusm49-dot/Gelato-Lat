@@ -55,6 +55,35 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<GelatoManager>();
         services.AddSingleton<ItemWriteCounter>();
         services.AddSingleton<GelatoCache>();
+        services.AddSingleton(sp =>
+        {
+            var paths = sp.GetRequiredService<MediaBrowser.Common.Configuration.IApplicationPaths>();
+            var handler = new AddonRequestHandler(() => GelatoPlugin.Instance?.Configuration.AddonRequestIntervalMs
+                ?? PluginConfiguration.DefaultAddonRequestIntervalMs)
+            {
+                InnerHandler = new SocketsHttpHandler
+                {
+                    AutomaticDecompression = DecompressionMethods.All,
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                },
+            };
+            var client = new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromSeconds(30),
+                MaxResponseContentBufferSize = 16 * 1024 * 1024,
+            };
+            return new AvailabilityClient(client, Path.Combine(paths.DataPath, "Gelato", "availability"), TimeProvider.System);
+        });
+        services
+            .AddHttpClient(nameof(AddonRequestHandler))
+            .AddHttpMessageHandler(() =>
+                new AddonRequestHandler(() =>
+                    GelatoPlugin.Instance?.Configuration.AddonRequestIntervalMs
+                    ?? PluginConfiguration.DefaultAddonRequestIntervalMs
+                )
+            );
         services.DecorateSingle<IItemPersistenceService, ItemPersistenceServiceDecorator>();
         services.DecorateSingle<IItemRepository, GelatoItemRepository>();
         services.AddSingleton(sp => (GelatoItemRepository)sp.GetRequiredService<IItemRepository>());
@@ -66,6 +95,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.DecorateSingle<IMediaStreamRepository, MediaStreamRepositoryDecorator>();
         services.AddSingleton<GelatoStremioProviderFactory>();
         services.AddSingleton(sp => new Lazy<GelatoManager>(sp.GetRequiredService<GelatoManager>));
+        services.AddSingleton<QualitySync>();
+        services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<QualitySync>());
         services.AddSingleton<CatalogService>();
         services.AddSingleton<CatalogImportService>();
         services.AddSingleton<LibraryFolderService>();

@@ -20,6 +20,7 @@
   <ItemGroup>
     <!-- The fork's test project: built by its own csproj, kept out of the plugin's. -->
     <Compile Remove="Gelato.Tests\**" />
+    <InternalsVisibleTo Include="Gelato.Tests" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Config\config.html" />

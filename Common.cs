@@ -52,6 +52,10 @@ public sealed class StremioUri
         if (!string.IsNullOrWhiteSpace(stremioId))
             uri = new StremioUri(mediaType, stremioId);
 
+        // An alias may describe the same title but be invalid for this addon's /stream.
+        if (LatAdd.QualityPath.IsScoped(item.Path))
+            return uri;
+
         switch (kind)
         {
             case BaseItemKind.Movie:
