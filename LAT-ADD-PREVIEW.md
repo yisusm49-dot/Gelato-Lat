@@ -26,10 +26,29 @@ Use a consistent external ID per title, such as an IMDb ID, `tmdb:123` or `tvdb:
 
 If the regular movie and regular episode 1 are local, `Add` lists the 4K movie, 4K episode 1 and regular episode 2. Duplicate entries for the same ID, library and episode collapse into one. `Replaced` lists candidates where an indexed local file matches a placeholder managed by this feature. No candidate is deleted. Absence from the supplied list alone never retires a placeholder.
 
+## Configured addon preview
+
+After the addon deploys its availability endpoint, an administrator can POST
+the four GUIDs (the contents of the Libraries object above) to
+`/gelato/lat-add/preview/configured`. This uses only the primary configured
+HTTPS addon. It returns the plan, the last verification time, the next
+check time and a stale flag. Only use this with LAT-ADD.
+
+The plugin stores a snapshot per endpoint under its data directory. It
+reserves an hour before each attempt, including failed requests, and sends
+the previous ETag on revalidation. Longer rate limits extend the wait.
+A missing endpoint or temporary error returns a stale preview if possible,
+otherwise HTTP 503. Authentication refusals discard cached rows. There is
+no fallback to individual stream requests. A stale plan is for inspection
+only. The next check time is the earliest allowed request, not a timer.
+
+Known IMDb and numeric or string TMDB aliases can suppress duplicate
+additions in the matching library. Playback keeps the original addon ID.
+
 ## Limits
 
 - The preview assumes a completed Jellyfin scan. It skips virtual items and .strm links, and does not open files to verify readability. Incorrect or missing provider IDs and differing episode numbering can produce false gaps.
-- This build has no live availability feed, automatic writer or hourly trigger for the four libraries. Existing catalog imports use the original routing and can mix qualities. Keep them disabled for a split-library trial.
+- This build has no automatic writer or hourly trigger for the four libraries. Existing catalog imports use the original routing and can mix qualities. Keep them disabled for a split-library trial.
 - The tier filter applies to the new library-specific placeholder paths only. An unknown resolution or conflicting labels are excluded. A controlled playback test with both qualities and a restricted Jellyfin user is required before rollout.
 
 ## Isolated validation on Jellyfin 12.4.0
@@ -42,4 +61,4 @@ The offline trial used a separate fixture build to seed synthetic entries. The f
 - A scan with the initial fetcher defaults generated 19 metadata calls against the mock addon, which returned empty metadata. With remote metadata and image fetchers disabled for the four scratch libraries, the repeated trial generated no metadata calls. This is a synthetic comparison. Keep local metadata readers available and verify actual fetcher settings before using shared production libraries.
 - Adding a regular movie file and one regular episode produced exactly two replacement candidates. Their 4K copies were unaffected. The preview did not remove any items.
 
-The live feed, correct provider aliases, automatic retirement with watch-state transfer, and hourly scheduling still require validation. A safe production configuration must prevent the generic series extension and catalog jobs from filling unapproved slots.
+Live verification of the feed and provider aliases, automatic retirement with watch-state transfer, and hourly scheduling still require validation. A safe production configuration must prevent the generic series extension and catalog jobs from filling unapproved slots.

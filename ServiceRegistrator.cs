@@ -55,6 +55,27 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<GelatoManager>();
         services.AddSingleton<ItemWriteCounter>();
         services.AddSingleton<GelatoCache>();
+        services.AddSingleton(sp =>
+        {
+            var paths = sp.GetRequiredService<MediaBrowser.Common.Configuration.IApplicationPaths>();
+            var handler = new AddonRequestHandler(() => GelatoPlugin.Instance?.Configuration.AddonRequestIntervalMs
+                ?? PluginConfiguration.DefaultAddonRequestIntervalMs)
+            {
+                InnerHandler = new SocketsHttpHandler
+                {
+                    AutomaticDecompression = DecompressionMethods.All,
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                },
+            };
+            var client = new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromSeconds(30),
+                MaxResponseContentBufferSize = 16 * 1024 * 1024,
+            };
+            return new AvailabilityClient(client, Path.Combine(paths.DataPath, "Gelato", "availability"), TimeProvider.System);
+        });
         services
             .AddHttpClient(nameof(AddonRequestHandler))
             .AddHttpMessageHandler(() =>

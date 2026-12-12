@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Gelato.LatAdd;
 
 /// <summary>The four libraries the administrator selected. No other library participates.</summary>
@@ -25,10 +27,12 @@ public sealed record QualityLibraries(Guid Movies, Guid Movies4K, Guid Series, G
 /// </summary>
 public sealed record Availability(
     string Id,
-    bool Regular,
-    bool FourK,
+    [property: JsonRequired] bool Regular,
+    [property: JsonRequired] bool FourK,
     int? Season = null,
-    int? Episode = null
+    int? Episode = null,
+    string? ImdbId = null,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long? TmdbId = null
 );
 
 public readonly record struct LibrarySlot(
@@ -92,8 +96,13 @@ public sealed record QualityPlan(
         {
             var library = libraries.Target(item.Season.HasValue, fourK);
             var slot = new LibrarySlot(library, item.Id, item.Season, item.Episode);
-            if (!local.Contains(slot) && !managed.Contains(slot))
-                add.Add(slot);
+            bool Present(LibrarySlot candidate) =>
+                local.Contains(candidate) || managed.Contains(candidate);
+            if (Present(slot)
+                || (item.ImdbId is { Length: > 0 } imdb && Present(slot with { Id = imdb }))
+                || (item.TmdbId is > 0 && Present(slot with { Id = $"tmdb:{item.TmdbId}" })))
+                return;
+            add.Add(slot);
         }
     }
 }

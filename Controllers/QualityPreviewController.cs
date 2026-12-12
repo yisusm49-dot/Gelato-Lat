@@ -1,4 +1,6 @@
 using Gelato.LatAdd;
+using Gelato.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Entities;
@@ -21,6 +23,25 @@ namespace Gelato.Controllers;
 public sealed class QualityPreviewController(ILibraryManager library) : ControllerBase
 {
     public sealed record PreviewRequest(QualityLibraries Libraries, Availability[] Available);
+
+    /// <summary>Explicit admin request only. Never accept a manifest URL from the caller.</summary>
+    [HttpPost("configured")]
+    public async Task<IActionResult> Configured([FromBody] QualityLibraries libraries, CancellationToken ct)
+    {
+        var config = GelatoPlugin.Instance?.Configuration;
+        if (config == null || string.IsNullOrWhiteSpace(config.Url)
+            || !Uri.TryCreate(config.GetBaseUrl() + "/availability.json", UriKind.Absolute, out var endpoint)
+            || endpoint.Scheme != Uri.UriSchemeHttps || endpoint.UserInfo.Length != 0
+            || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+            return BadRequest("Configure an HTTPS LAT-ADD manifest first.");
+
+        var client = HttpContext.RequestServices.GetRequiredService<AvailabilityClient>();
+        var snapshot = await client.ReadAsync(endpoint, ct).ConfigureAwait(false);
+        if (snapshot.Available == null)
+            return StatusCode(503, new { snapshot.NextCheck });
+        var plan = Preview(new PreviewRequest(libraries, snapshot.Available), ct);
+        return plan.Result ?? Ok(new { snapshot.Verified, snapshot.NextCheck, snapshot.Stale, Plan = plan.Value });
+    }
 
     [HttpPost]
     public ActionResult<QualityPlan> Preview([FromBody] PreviewRequest request, CancellationToken ct)
