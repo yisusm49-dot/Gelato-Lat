@@ -95,6 +95,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.DecorateSingle<IMediaStreamRepository, MediaStreamRepositoryDecorator>();
         services.AddSingleton<GelatoStremioProviderFactory>();
         services.AddSingleton(sp => new Lazy<GelatoManager>(sp.GetRequiredService<GelatoManager>));
+        services.AddSingleton<QualitySync>();
+        services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<QualitySync>());
         services.AddSingleton<CatalogService>();
         services.AddSingleton<CatalogImportService>();
         services.AddSingleton<LibraryFolderService>();

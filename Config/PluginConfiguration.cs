@@ -17,6 +17,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// next to each other.
     /// </summary>
     public string BasePath { get; set; } = "";
+    public Guid LatMovies { get; set; }
+    public Guid LatMovies4K { get; set; }
+    public Guid LatSeries { get; set; }
+    public Guid LatSeries4K { get; set; }
+    public bool LatHourly { get; set; }
+
+    internal LatAdd.QualityLibraries QualityTargets() =>
+        new(LatMovies, LatMovies4K, LatSeries, LatSeries4K);
+
     public int StreamTTL { get; set; } = 3600;
     public int CatalogMaxItems { get; set; } = 2000;
     public string Url { get; set; } = "";

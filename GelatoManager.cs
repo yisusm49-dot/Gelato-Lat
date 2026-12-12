@@ -2466,6 +2466,47 @@ public sealed class GelatoManager(
     private static bool IsLocalSeries(Series series) =>
         series.IsFileProtocol || string.IsNullOrEmpty(series.Path);
 
+    internal async Task RetireQualityItem(Video stub, Video file, CancellationToken ct)
+    {
+        if (!LatAdd.QualityPath.TryRead(stub.Path, out var owner, out _)
+            || stub.IsFileProtocol || stub.IsLocked || !file.IsFileProtocol || file.HasStremioId()
+            || !File.Exists(file.Path) || stub.Id == file.Id
+            || !libraryManager.GetCollectionFolders(stub).Select(f => f.Id).Distinct().SequenceEqual([owner])
+            || !libraryManager.GetCollectionFolders(file).Select(f => f.Id).Distinct().SequenceEqual([owner]))
+            return;
+
+        // A failed read, save or link migration must leave the placeholder in place.
+        using (var stream = File.Open(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            if (stream.Length == 0)
+                return;
+        foreach (var user in userManager.GetUsers())
+        {
+            ct.ThrowIfCancellationRequested();
+            var old = userDataManager.GetUserData(user, stub);
+            if (old is null)
+                continue;
+            var data = userDataManager.GetUserData(user, file);
+            if (data is null)
+                return;
+            if ((old.LastPlayedDate ?? DateTime.MinValue) > (data.LastPlayedDate ?? DateTime.MinValue)
+                || (data.LastPlayedDate is null && data.PlaybackPositionTicks == 0 && !data.Played))
+            {
+                data.PlaybackPositionTicks = old.PlaybackPositionTicks;
+                data.Played = old.Played;
+                data.LastPlayedDate = old.LastPlayedDate;
+            }
+            data.IsFavorite |= old.IsFavorite;
+            data.PlayCount = Math.Max(data.PlayCount, old.PlayCount);
+            userDataManager.SaveUserData(user, file, data, UserDataSaveReason.UpdateUserData, ct);
+        }
+        await libraryManager.RerouteLinkedChildReferencesAsync(stub.Id, file.Id).ConfigureAwait(false);
+        var owned = libraryManager.GetLinkedAlternateVersions(stub)
+            .Where(row => row.IsStreamRow() && row.PrimaryVersionId == stub.Id)
+            .ToList();
+        DeleteStreamRows(stub, owned, ct);
+        libraryManager.DeleteItem(stub, new DeleteOptions { DeleteFileLocation = false });
+    }
+
     /// <summary>
     /// Whether the series still carries the tree it was extended with: the mark the sync task
     /// leaves, and at least one of the seasons Gelato added.
@@ -2532,7 +2573,9 @@ public sealed class GelatoManager(
 
         foreach (var slot in slots)
         {
-            var shadowed = slot.Where(e => e.HasStremioId() && !e.IsFileProtocol).ToList();
+            var shadowed = slot
+                .Where(e => e.HasStremioId() && !e.IsFileProtocol && !LatAdd.QualityPath.IsScoped(e.Path))
+                .ToList();
             if (
                 shadowed.Count == 0
                 || slot.FirstOrDefault(e => e.IsFileProtocol && !e.HasStremioId()) is not { } file
@@ -4085,7 +4128,8 @@ public sealed class GelatoManager(
         // commonly emit "imdb_id": "" rather than omitting the field, and `??`
         // does not treat an empty string as missing - so a meta carrying a
         // perfectly good id (e.g. "tmdb:456173") reached StremioUri with "".
-        var externalId = !string.IsNullOrWhiteSpace(meta.ImdbId) ? meta.ImdbId : id;
+        var externalId = !LatAdd.QualityPath.IsScoped(path) && !string.IsNullOrWhiteSpace(meta.ImdbId)
+            ? meta.ImdbId : id;
 
         // Every caller of IntoBaseItem already skips a null return, so honour
         // that contract instead of throwing: an exception here aborts the whole

@@ -43,6 +43,7 @@ public sealed class QualityEpisodes
             .Where(e =>
                 e.Season is int season
                 && (e.Episode ?? e.Number) is int number
+                && e.Id == FormattableString.Invariant($"{Id}:{season}:{number}")
                 && _paths.ContainsKey((season, number))
             )
             .DistinctBy(e => (e.Season, e.Episode ?? e.Number));

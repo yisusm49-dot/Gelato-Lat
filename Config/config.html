@@ -62,6 +62,40 @@
           <!-- Libraries -->
           <div id="tab-libraries" class="tab-content" role="tabpanel">
             <div class="gelatoCard wide">
+              <h3>LAT-ADD quality libraries</h3>
+              <p>Choose four separate libraries. Jellyfin controls who can see each one.
+                Keep catalog imports, local series extension, pre-probe and people imports off.
+                Use lazy images and at least 2000 ms between addon requests.</p>
+              <div class="twoCols">
+                <div class="inputContainer">
+                  <label class="inputLabel" for="LatMovies">Movies</label>
+                  <select is="emby-select" class="emby-select emby-select-withcolor" id="LatMovies"></select>
+                </div>
+                <div class="inputContainer">
+                  <label class="inputLabel" for="LatMovies4K">Movies 4K</label>
+                  <select is="emby-select" class="emby-select emby-select-withcolor" id="LatMovies4K"></select>
+                </div>
+                <div class="inputContainer">
+                  <label class="inputLabel" for="LatSeries">Series</label>
+                  <select is="emby-select" class="emby-select emby-select-withcolor" id="LatSeries"></select>
+                </div>
+                <div class="inputContainer">
+                  <label class="inputLabel" for="LatSeries4K">Series 4K</label>
+                  <select is="emby-select" class="emby-select emby-select-withcolor" id="LatSeries4K"></select>
+                </div>
+              </div>
+              <label class="emby-checkbox-label">
+                <input is="emby-checkbox" type="checkbox" id="LatHourly" />
+                <span>Sync hourly and replace matching LAT-ADD placeholders with local files</span>
+              </label>
+              <p>Save the selections first. Preview makes no library changes. The trial adds up to five
+                missing titles including eligible episodes. Run it with hourly sync off.</p>
+              <button type="button" is="emby-button" class="raised" id="latPreview">Preview saved libraries</button>
+              <button type="button" is="emby-button" class="raised" id="latCanary">Import up to five titles</button>
+              <p role="status" id="latStatus"></p>
+            </div>
+
+            <div class="gelatoCard wide">
               <h3><span class="material-icons folder_special" aria-hidden="true"></span>Where titles go</h3>
               <p class="cardLead">Where the titles you open from search or import go. A catalog can have a library of its own
                 on the <b>Catalogs</b> tab.</p>

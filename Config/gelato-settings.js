@@ -163,6 +163,60 @@ export default function (view) {
   // 'lib:<id>', 'path:<path>' for a folder no library holds (yet), '' for a catalog's default, or
   // 'new:' while the folder for a new library is being asked for.
   let libraries = [];
+  const latFields = ['LatMovies', 'LatMovies4K', 'LatSeries', 'LatSeries4K'];
+  const latHourly = page.querySelector('#LatHourly');
+  const latStatus = page.querySelector('#latStatus');
+  const emptyId = '00000000-0000-0000-0000-000000000000';
+  const normalizeId = id => String(id || '').replace(/-/g, '').toLowerCase();
+  function fillQualityLibraries(cfg) {
+    latHourly.checked = !!cfg.LatHourly;
+    latFields.forEach(key => {
+      const select = page.querySelector('#' + key);
+      select.replaceChildren(new Option('Select a library', ''));
+      const type = key.startsWith('LatMovies') ? 'movies' : 'tvshows';
+      libraries.filter(l => l.CollectionType === type && !/remux/i.test(l.Name)).forEach(l => {
+        select.add(new Option(l.Name, l.Id, false, normalizeId(l.Id) === normalizeId(cfg[key])));
+      });
+    });
+  }
+
+  async function qualityAction(write) {
+    const cfg = await window.ApiClient.getPluginConfiguration(pluginId);
+    const body = {};
+    for (const key of latFields) {
+      if (!cfg[key] || normalizeId(cfg[key]) === normalizeId(emptyId) ||
+          normalizeId(cfg[key]) !== normalizeId(page.querySelector('#' + key).value)) {
+        latStatus.textContent = 'Select four libraries and save the settings first.';
+        return;
+      }
+      body[key.slice(3)] = cfg[key];
+    }
+    if (write && cfg.LatHourly) {
+      latStatus.textContent = 'Turn hourly sync off and save before importing five titles.';
+      return;
+    }
+    if (write && !window.confirm('Add up to five titles and their available episodes to the saved libraries?')) return;
+    const buttons = page.querySelectorAll('#latCanary, #latPreview');
+    buttons.forEach(button => button.disabled = true);
+    latStatus.textContent = write ? 'Importing…' : 'Comparing libraries…';
+    try {
+      const data = await window.ApiClient.ajax({
+        type: 'POST',
+        url: window.ApiClient.getUrl('gelato/lat-add/preview/' + (write ? 'canary' : 'configured')),
+        data: JSON.stringify(write ? {} : body), contentType: 'application/json', dataType: 'json'
+      });
+      latStatus.textContent = write ? data.Message :
+        (data.Stale ? 'Cached data is stale. ' : '') + data.Plan.Add.length +
+        ' missing versions or episodes. ' + data.Plan.Replaced.length + ' possible local replacements.';
+    } catch (e) {
+      latStatus.textContent = e.status === 400 && e.responseText ? e.responseText :
+        'Unable to complete this request. Check saved settings and addon availability.';
+    } finally {
+      buttons.forEach(button => button.disabled = false);
+    }
+  }
+  page.querySelector('#latPreview').addEventListener('click', () => qualityAction(false));
+  page.querySelector('#latCanary').addEventListener('click', () => qualityAction(true));
   const LIBRARY_KINDS = { movie: ['movies', 'mixed'], series: ['tvshows', 'mixed'] };
   const NEW_LIBRARY = 'new:';
 
@@ -1010,6 +1064,7 @@ export default function (view) {
       if (txtUrl) txtUrl.value = cfg.Url || "";
       if (txtBasePath) txtBasePath.value = cfg.BasePath || "";
       await loadLibraries();
+      fillQualityLibraries(cfg);
       fillLibrarySelect(selMovieLibrary, 'movie', cfg.MoviePath || '');
       fillLibrarySelect(selSeriesLibrary, 'series', cfg.SeriesPath || '');
       if (txtStreamTTL) txtStreamTTL.value = cfg.StreamTTL || 3600;
@@ -1059,6 +1114,12 @@ export default function (view) {
     Dashboard.showLoadingMsg();
     try {
       const cfg = await window.ApiClient.getPluginConfiguration(pluginId);
+      const picks = latFields.map(key => page.querySelector('#' + key).value);
+      if (latHourly.checked && (picks.includes('') || new Set(picks.map(normalizeId)).size !== 4)) {
+        throw new Error('Select four different libraries before enabling hourly sync.');
+      }
+      if (libraries.length) latFields.forEach((key, i) => cfg[key] = picks[i] || emptyId);
+      cfg.LatHourly = latHourly.checked;
       cfg.Url = txtUrl.value.trim();
       cfg.BasePath = txtBasePath.value.trim();
       if (cfg.BasePath) await fetchLibraries(cfg.BasePath);
@@ -1119,6 +1180,7 @@ export default function (view) {
 
       // New folders are in their libraries now: show the picks as saved.
       await loadLibraries();
+      fillQualityLibraries(cfg);
       fillLibrarySelect(selMovieLibrary, 'movie', cfg.MoviePath || '');
       fillLibrarySelect(selSeriesLibrary, 'series', cfg.SeriesPath || '');
       currentConfig.MoviePath = cfg.MoviePath;
