@@ -1700,6 +1700,18 @@ public sealed class GelatoManager(
             return 0;
         }
 
+        // Reject an invalid or moved scoped item before asking either provider.
+        var scoped = video.Path?.StartsWith(LatAdd.QualityPath.Prefix, StringComparison.Ordinal) == true;
+        var fourK = false;
+        if (scoped)
+        {
+            if (
+                !LatAdd.QualityPath.TryRead(video.Path, out var library, out fourK)
+                || !libraryManager.GetCollectionFolders(video).Select(f => f.Id).Distinct().SequenceEqual([library])
+            )
+                return 0;
+        }
+
         var uri = StremioUri.FromBaseItem(video);
         if (uri is null)
         {
@@ -1745,6 +1757,9 @@ public sealed class GelatoManager(
             .Select(s => s!)
             .ToList();
 
+        if (scoped)
+            acceptable.RemoveAll(s => !LatAdd.LatAddStreams.MatchesTier(s, fourK));
+
         // LAT-ADD: one version per quality, the permission clips dropped, the relayed twin the
         // primary URL and the node's own its fallback. Other addons' rows pass through (fork §3.1).
         acceptable = LatAdd.LatAddStreams.GroupVersions(
@@ -1777,6 +1792,8 @@ public sealed class GelatoManager(
             .OfType<Video>()
             .Where(v =>
                 v.IsStremioNonPrimary()
+                // An orphan row has no trustworthy tier. Never adopt it into a split library.
+                && (!scoped || v.PrimaryVersionId == video.Id)
                 && (
                     v.PrimaryVersionId is not { } owner
                     || owner == video.Id

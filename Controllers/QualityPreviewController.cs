@@ -72,10 +72,9 @@ public sealed class QualityPreviewController(ILibraryManager library) : Controll
                     ct.ThrowIfCancellationRequested();
                     if (!video.IsPrimaryVersion())
                         continue;
-                    var owned = video.Path?.StartsWith(
-                        $"gelato://stub/lat-add/{target:N}/",
-                        StringComparison.Ordinal
-                    ) == true;
+                    var owned = QualityPath.TryRead(video.Path, out var owner, out var tier)
+                        && owner == target
+                        && tier == fourK;
                     if (
                         !owned
                         && (
