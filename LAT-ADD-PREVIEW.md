@@ -53,11 +53,22 @@ access by library. Do not select Remux. Each library must already contain the
 intended quality. Gelato checks provider IDs and episode numbers in that
 library rather than inspecting the resolution of local files.
 
+A planned episode may already have a missing-episode entry in Jellyfin.
+When exactly one unlocked virtual episode has no path, stream or other
+version and belongs to the selected series and season, the importer fills
+that entry in place. Its item ID, metadata and watch history stay intact.
+A locked or ambiguous entry can still appear in the preview and remain
+unfilled. The importer does not delete existing missing-episode entries.
+
 Keep the ordinary catalog imports and local series extension disabled.
 Disable pre-probing and people imports, enable lazy images and keep the
 minimum request interval at 2,000 ms or higher. Disable addon search if
 ordinary search imports should also be excluded. Check Jellyfin's remote
 metadata and image fetchers separately, as those can generate extra calls.
+For a sync-only setup, deselect Gelato in each target library's metadata
+and image fetcher lists for movies, series, seasons and episodes where
+offered. Keep the other fetchers and local readers unchanged. This does
+not turn off the quality importer's own sequential metadata requests.
 
 1. Leave hourly sync off and preview the saved libraries. No changes are
    made to library items. Check that the proposed counts are plausible.
@@ -116,3 +127,36 @@ one availability request, six metadata requests and zero stream requests.
 The production endpoint was tested separately for availability only. Real
 library matching, remote metadata fetcher behavior and playback still require
 a controlled trial before general use.
+
+
+## Missing-episode regression check
+
+On isolated Jellyfin 12.4.0, seed a synthetic missing episode in a local
+season, mark it watched and favorite, and include its number in both tiers
+of the mock inventory. The configured preview should offer it and the
+canary should fill the original row. Verify the same ID, play count and
+favorite after a library scan, with the other tier on a distinct ID.
+The previous build left the original row virtual. With the fix, disabling
+only Gelato as a library metadata and image fetcher reduced additional
+mock metadata calls during the scan from three to zero. No live catalog
+scan is needed to repeat this comparison.
+
+## One-time catch-up for an enabled hourly sync
+
+After verifying the four existing targets and backing up Jellyfin, create an
+empty file named `catch-up.once` in the Gelato data directory beside the
+`availability` directory. The scheduled worker renames the marker before
+processing anything. The first scheduled check happens one minute after
+startup. Without a marker, the hourly and five-title modes are unchanged.
+
+Catch-up walks at most 64 batches of 30 title groups, with a 15-second
+pause between batches. Each batch rebuilds the local inventory and uses
+the shared hourly availability cache. Only groups missing at the beginning
+are candidates. Each group gets one turn even when no usable metadata
+exists. The existing request spacing, single worker and cooldown still
+apply. Only the first batch does the usual local replacement checks.
+
+A scan, configuration change, stale snapshot, rate limit or error can end
+the pass early. Interruptions do not replay it on restart. Regular hourly
+sync handles remaining gaps. Check the configured preview for remaining
+slots instead of treating attempted titles as successful imports.

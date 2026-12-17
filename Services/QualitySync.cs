@@ -14,6 +14,7 @@ namespace Gelato.Services;
 /// <summary>Independent of catalog imports. Never use /stream for discovery.</summary>
 internal sealed class QualitySync(
     AvailabilityClient client,
+    MediaBrowser.Common.Configuration.IApplicationPaths paths,
     ILibraryManager library,
     ITaskManager tasks,
     GelatoManager manager,
@@ -32,8 +33,19 @@ internal sealed class QualitySync(
             {
                 try
                 {
-                    var result = await RunAsync(false, stoppingToken);
-                    log.LogInformation("LAT-ADD hourly sync: {Result}", result);
+                    var pass = QualityCatchUp.Claim(Path.Combine(paths.DataPath, "Gelato"));
+                    do
+                    {
+                        if (pass is { First: false })
+                            await Task.Delay(QualityCatchUp.Rest, stoppingToken);
+                        var result = await RunBatchAsync(false, pass, stoppingToken);
+                        if (pass is null)
+                            log.LogInformation("LAT-ADD hourly sync: {Result}", result);
+                        else
+                            log.LogInformation("LAT-ADD catch-up: {Result}", result);
+                    } while (pass is { More: true });
+                    if (pass != null)
+                        log.LogInformation("LAT-ADD catch-up ended. Resuming hourly sync.");
                 }
                 catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
@@ -54,7 +66,10 @@ internal sealed class QualitySync(
             .Take(limit);
     }
 
-    public async Task<string> RunAsync(bool canary, CancellationToken ct)
+    public Task<string> RunAsync(bool canary, CancellationToken ct) =>
+        RunBatchAsync(canary, null, ct);
+
+    private async Task<string> RunBatchAsync(bool canary, QualityCatchUp? pass, CancellationToken ct)
     {
         if (!await _gate.WaitAsync(0, ct))
             throw new ArgumentException("A quality import is already running.");
@@ -79,12 +94,13 @@ internal sealed class QualitySync(
                 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
                 throw new ArgumentException("Configure an HTTPS LAT-ADD manifest first.");
 
+            pass?.CheckScope(cfg.Url, targets);
             var inventory = new QualityInventory(library, targets, ct);
             var snapshot = await client.ReadAsync(endpoint, ct);
             if (snapshot.Stale || snapshot.Available is null)
                 throw new ArgumentException("Availability unavailable. Wait for the next hourly check.");
             var plan = QualityPlan.Create(targets, snapshot.Available, inventory.Local, inventory.Managed);
-            if (!canary)
+            if (!canary && (pass == null || pass.First))
             {
                 var files = inventory.Files.ToLookup(f => f.Slot, f => f.Video);
                 foreach (var group in inventory.Placeholders.GroupBy(p => p.Video.Id))
@@ -109,7 +125,7 @@ internal sealed class QualitySync(
                 }
             }
 
-            var batch = Batch(plan, canary ? "" : _cursor, canary ? 5 : 30).ToArray();
+            var batch = pass?.Take(plan) ?? Batch(plan, canary ? "" : _cursor, canary ? 5 : 30).ToArray();
             var selected = new QualityPlan(batch.SelectMany(g => g).ToHashSet(), new HashSet<LibrarySlot>());
             var episodes = QualityEpisodes.Group(targets, selected).ToDictionary(t => (t.Library, t.Id));
             var attempted = 0;
@@ -165,6 +181,8 @@ internal sealed class QualitySync(
                     written++;
                 }
             }
+            if (pass != null && !Current())
+                throw new ArgumentException("Scan started or configuration changed.");
             return $"Attempted {attempted} titles. Processed {written} title and library combinations.";
 
             bool Current() => !Scanning() && plugin.Configuration.Url == source

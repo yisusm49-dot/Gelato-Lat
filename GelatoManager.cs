@@ -2766,7 +2766,7 @@ public sealed class GelatoManager(
             .ToDictionary(g => g.Key, g => g.First());
 
         // Fetch all existing episodes for this series in one query, grouped by season
-        var existingEpisodesBySeason = libraryManager
+        var seriesEpisodes = libraryManager
             .GetItemList(
                 new InternalItemsQuery
                 {
@@ -2777,17 +2777,19 @@ public sealed class GelatoManager(
                 }
             )
             .OfType<Episode>()
+            .ToList();
+        // A filled Jellyfin placeholder keeps its original id, which is not the path hash.
+        var occupiedPaths = planned is null ? null : seriesEpisodes
+            .Where(e => LatAdd.QualityPath.IsScoped(e.Path))
+            .Select(e => e.Path)
+            .ToHashSet(StringComparer.Ordinal);
+        var existingEpisodesBySeason = seriesEpisodes
             .Where(x => !x.IsStremioNonPrimary() && x.IndexNumber.HasValue && x.ParentIndexNumber.HasValue)
             .GroupBy(e => e.ParentIndexNumber!.Value)
             .ToDictionary(
                 g => g.Key,
-                g =>
-                    g.GroupBy(e => e.IndexNumber!.Value)
-                        // A local episode and a Gelato one can share a number; update the Gelato one.
-                        .ToDictionary(
-                            n => n.Key,
-                            n => n.FirstOrDefault(e => e.HasStremioId()) ?? n.First()
-                        )
+                g => g.GroupBy(e => e.IndexNumber!.Value)
+                    .ToDictionary(n => n.Key, n => n.ToArray())
             );
 
         var seasonsInserted = 0;
@@ -2925,10 +2927,22 @@ public sealed class GelatoManager(
                     continue;
                 }
 
-                if (existingEpisodes.TryGetValue(index.Value, out var existingEpisode))
+                if (existingEpisodes.TryGetValue(index.Value, out var matches))
                 {
+                    var existingEpisode = matches.FirstOrDefault(e => e.HasStremioId()) ?? matches[0];
+                    if (planned is not null
+                        && existingEpisode.IsVirtualItem
+                        && matches.Length == 1
+                        && planned.PathFor(seasonIndex, index.Value) is { } path
+                        && !occupiedPaths!.Contains(path)
+                        && ExistingItemAt<Episode>(path) is null
+                        && LatAdd.MissingEpisode.TryFill(
+                            existingEpisode, series.Id, season.Id, path, epMeta.Id))
+                    {
+                        updatedEpisodes.Add(existingEpisode);
+                    }
                     // Local episodes (no Stremio id) keep the metadata of their own library.
-                    if (
+                    else if (
                         planned is null
                         && !LatAdd.QualityPath.IsScoped(existingEpisode.Path)
                         && existingEpisode.HasStremioId()
@@ -2963,7 +2977,8 @@ public sealed class GelatoManager(
                 }
 
                 // A retry must never take a scoped episode away from another parent.
-                if (planned is not null && ExistingItemAt<Episode>(episode.Path) is not null)
+                if (planned is not null && (occupiedPaths!.Contains(episode.Path)
+                    || ExistingItemAt<Episode>(episode.Path) is not null))
                     continue;
 
                 // Same as the season above: an episode of this series whose Season/Episode
