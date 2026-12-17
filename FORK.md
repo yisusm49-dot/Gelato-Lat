@@ -39,7 +39,7 @@ En la página de ajustes del plugin (tarjeta **LAT-ADD**, pestaña *Libraries*):
 | `PreferRelayRoute` | `true` | Ruta ⚡ primero, con el nodo como respaldo automático. |
 
 Catálogos: activar solo `lat-add_movies` y `lat-add_series` (anime, kdrama y `recent_*` son
-subconjuntos). `PlaybackFailover` activado para que el respaldo relay→nodo funcione.
+subconjuntos). Para habilitar el respaldo relay→nodo, activa `PlaybackFailover`.
 
 ## Qué cambia respecto al original
 
@@ -49,7 +49,7 @@ subconjuntos). `PlaybackFailover` activado para que el respaldo relay→nodo fun
 | Identidad (§4.1) | GUID estable por path `/media/<id>/<archivo>` sin firma; directo y ⚡ comparten versión. Solo para URLs `/media/` (#3). |
 | Versiones (§3.1/§3.2) | Una versión por calidad, gemelas ⚡ fusionadas, relay primero con el nodo de respaldo, nombres de una línea sin emoji, clips ⛔ descartados. |
 | Vencimiento (§4.2) | URL vencida → re-sync (máx. 10 s, #5) y reintento con firma fresca. |
-| Import (§3.4) | `CatalogMaxItems` 2000, `LazyImages` on, `ImportPeople`/`PeopleLimit`, `MetaConcurrency`, reintentos con backoff ante 429/5xx. |
+| Import (§3.4) | `CatalogMaxItems` 2000, `LazyImages` on, `ImportPeople`/`PeopleLimit`, `MetaConcurrency`, intervalo de consultas al addon, pausa compartida ante 429 y reintentos ante 5xx. |
 | Identificación (§4.3) | User-Agent `Gelato-LAT-ADD/<versión>`. |
 
 Tests: `dotnet test` en `Gelato.Tests/` (24 pruebas).

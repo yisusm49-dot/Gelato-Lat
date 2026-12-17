@@ -34,6 +34,30 @@ public static partial class LatAddStreams
         stream.Name?.TrimStart().StartsWith('\u26A1') == true;
 
     /// <summary>
+    /// Apply the library boundary before grouping, so even the fallback route must match.
+    /// The addon sometimes supplies an extension instead of a resolution. Never guess.
+    /// </summary>
+    public static bool MatchesTier(StremioStream stream, bool fourK)
+    {
+        if (!IsLatAdd(stream.Name) || IsDeniedClip(stream))
+            return false;
+        var label = SecondLine(stream.Name);
+        if (string.IsNullOrWhiteSpace(label))
+            label = stream.Quality;
+        return Matches(label, fourK)
+            && (string.IsNullOrWhiteSpace(stream.Quality) || Matches(stream.Quality, fourK));
+
+        static bool Matches(string? value, bool fourK) =>
+            value?.Trim().ToUpperInvariant() switch
+            {
+                "4K" or "2160P" or "UHD" => fourK,
+                "1080P" or "FULLHD" or "FHD" or "720P" or "HD"
+                    or "576P" or "480P" or "SD" or "360P" => !fourK,
+                _ => false,
+            };
+    }
+
+    /// <summary>
     /// One stream per quality: each group of twins becomes its primary row (the relay's when
     /// <paramref name="preferRelay"/> and there is one, else the node's own) with the other
     /// route's URL as <see cref="StremioStream.FallbackUrl"/>. Groups keep coming out ordered by

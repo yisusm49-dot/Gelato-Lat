@@ -131,7 +131,7 @@ const SETUP_HTML = `
           <p class="stepLead">This is what Gelato sets up.</p>
           <ul class="summary"></ul>
           <label class="choice" style="padding-top: 0;">
-            <span class="switch"><input type="checkbox" data-import checked /><i></i></span>
+            <span class="switch"><input type="checkbox" data-import /><i></i></span>
             <span class="choiceText"><b>Import the catalogs now</b><span>Runs in the background. Titles show
               up in your library as they come in.</span></span>
           </label>

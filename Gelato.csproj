@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Gelato</AssemblyName>
-    <Version>0.26.28.1002</Version>
+    <Version>0.26.28.1003</Version>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
@@ -20,6 +20,7 @@
   <ItemGroup>
     <!-- The fork's test project: built by its own csproj, kept out of the plugin's. -->
     <Compile Remove="Gelato.Tests\**" />
+    <InternalsVisibleTo Include="Gelato.Tests" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Config\config.html" />

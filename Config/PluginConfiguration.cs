@@ -17,6 +17,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// next to each other.
     /// </summary>
     public string BasePath { get; set; } = "";
+    public Guid LatMovies { get; set; }
+    public Guid LatMovies4K { get; set; }
+    public Guid LatSeries { get; set; }
+    public Guid LatSeries4K { get; set; }
+    public bool LatHourly { get; set; }
+
+    internal LatAdd.QualityLibraries QualityTargets() =>
+        new(LatMovies, LatMovies4K, LatSeries, LatSeries4K);
+
     public int StreamTTL { get; set; } = 3600;
     public int CatalogMaxItems { get; set; } = 2000;
     public string Url { get; set; } = "";
@@ -32,7 +41,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// cost of an import - in time, database rows and images - and a library browsed by titles
     /// does not need them (fork §3.4).
     /// </summary>
-    public bool ImportPeople { get; set; } = true;
+    public bool ImportPeople { get; set; }
 
     /// <summary>How many of a title's people to save, first come first saved. 0 means all.</summary>
     public int PeopleLimit { get; set; } = 0;
@@ -42,6 +51,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// nodes are small: more parallelism is not faster, only harsher on them.
     /// </summary>
     public int MetaConcurrency { get; set; } = 4;
+
+    /// <summary>Minimum time between addon API requests to the same origin. Zero disables pacing.</summary>
+    public int AddonRequestIntervalMs { get; set; } = DefaultAddonRequestIntervalMs;
+
+    public const int DefaultAddonRequestIntervalMs = 2000;
+
     public bool EnableMixed { get; set; } = false;
     public bool ExtendLocalSeriesTrees { get; set; } = false;
     public bool FilterUnreleased { get; set; } = false;
@@ -105,14 +120,14 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Fill in a stream's tracks, runtime and size from RemuxDB when its streams are synced,
     /// so they show before playback and playback skips its probe.
     /// </summary>
-    public bool RemuxDbEnabled { get; set; } = true;
+    public bool RemuxDbEnabled { get; set; }
 
     /// <summary>
     /// Probe a stream before it is played: when its item is opened or another version of it is
     /// picked, and the next episode while an episode nears its end. Playback of a stream
     /// that needs a probe then starts without waiting for it.
     /// </summary>
-    public bool PreProbe { get; set; } = true;
+    public bool PreProbe { get; set; }
 
     /// <summary>
     /// When the stream a title plays by default does not start (a dead or truncated debrid
@@ -124,7 +139,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Submit a stream's probe to RemuxDB when it played a file RemuxDB did not know. Anonymous,
     /// and only for streams whose torrent is known.
     /// </summary>
-    public bool RemuxDbContribute { get; set; } = true;
+    public bool RemuxDbContribute { get; set; }
 
     public string RemuxDbUrl { get; set; } = RemuxDb.RemuxDbClient.DefaultUrl;
 
@@ -277,6 +292,7 @@ public class UserConfig
             ImportPeople = baseConfig.ImportPeople,
             PeopleLimit = baseConfig.PeopleLimit,
             MetaConcurrency = baseConfig.MetaConcurrency,
+            AddonRequestIntervalMs = baseConfig.AddonRequestIntervalMs,
             EnableMixed = baseConfig.EnableMixed,
             ExtendLocalSeriesTrees = baseConfig.ExtendLocalSeriesTrees,
             FilterUnreleased = baseConfig.FilterUnreleased,

@@ -50,11 +50,11 @@ internal sealed class StreamSyncOnOpen(
                 {
                     _log.LogDebug("GetStaticMediaSources refreshing streams for {Id}", item.Id);
 
-                    // Prewarm subtitle cache in the background if Gelato Subtitles
-                    // is enabled for this library.
+                    // Warm the subtitle cache for a possible pre-probe when the library uses Gelato Subtitles.
                     var libraryOptions = _libraryManager.GetLibraryOptions(item);
                     var subtitlePrewarmEnabled =
-                        libraryOptions.SubtitleDownloadLanguages?.Length > 0
+                        GelatoPlugin.Instance?.Configuration.PreProbe == true
+                        && libraryOptions.SubtitleDownloadLanguages?.Length > 0
                         && !libraryOptions.DisabledSubtitleFetchers.Contains(
                             "Gelato Subtitles",
                             StringComparer.OrdinalIgnoreCase

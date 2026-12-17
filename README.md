@@ -67,12 +67,21 @@ afinado para **LAT-ADD**, el addon que sirve video directo por HTTP desde su red
    | `LazyImages` | activado |
    | `CatalogMaxItems` | 2000 |
    | `MetaConcurrency` | 4 |
-   | `PlaybackFailover` | activado (relay → nodo) |
+   | `AddonRequestIntervalMs` | 2000 |
+   | `PlaybackFailover` | desactivado (opcional para el respaldo relay → nodo) |
 
-4. Corre la tarea **Import Catalogs** en *Panel → Tareas programadas*. La primera corrida es la
-   larga (metas, temporadas, personas); las siguientes solo procesan novedades.
-   Después corre sola cada día a las 4:00 (hora del servidor), así lo que se sube al addon
-   aparece sin hacer nada; el horario se cambia en la misma pantalla.
+   El intervalo separa las consultas a cada origen del addon. Si el addon responde con 429,
+   Gelato pausa las consultas a ese origen durante el plazo indicado por `Retry-After` o durante
+   30 segundos si falta un plazo válido.
+
+4. Corre la tarea **Import Catalogs** en *Panel → Tareas programadas*. La primera corrida puede
+   tardar por las consultas de metadatos y la creación de temporadas. Las siguientes vuelven a
+   consultar las páginas del catálogo y reutilizan los títulos que ya tienes. Puedes añadir un
+   horario en la misma pantalla.
+
+El sondeo de streams antes de reproducir y las consultas y aportes a RemuxDB se activan desde
+la pestaña *Playback*. Al activar el sondeo también se precarga la lista de subtítulos si la
+biblioteca usa Gelato Subtitles.
 
 ## Qué cambia respecto al original
 
@@ -82,7 +91,7 @@ afinado para **LAT-ADD**, el addon que sirve video directo por HTTP desde su red
 | Identidad | La versión se identifica por el path del archivo (`/media/<id>/<archivo>`), no por la URL firmada. |
 | Versiones | Una por calidad: gemelas ⚡ fusionadas, relay primero con el nodo de respaldo, clips `⛔` descartados, `bingeGroup` sin `-relay`. |
 | Vencimiento | URL vencida (6 h) → re-sync de los streams del título (máx. 10 s) y reintento con firma fresca. |
-| Import | `CatalogMaxItems` 2000, `LazyImages` on, `ImportPeople`/`PeopleLimit`, `MetaConcurrency`, reintentos con backoff ante 429/5xx. |
+| Import | `CatalogMaxItems` 2000, `LazyImages` on, `ImportPeople`/`PeopleLimit`, `MetaConcurrency`, intervalo de consultas al addon, pausa compartida ante 429 y reintentos ante 5xx. |
 | Identificación | User-Agent `Gelato-LAT-ADD/<versión>` en el tráfico hacia el addon. |
 
 El detalle técnico, el esquema de versiones del fork (`<base-upstream>.<1000+n>`) y el

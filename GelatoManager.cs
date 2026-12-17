@@ -1278,7 +1278,7 @@ public sealed class GelatoManager(
             }
 
             var lookupId = meta.ImdbId ?? meta.Id;
-            meta = await cfg.Stremio!.GetMetaAsync(meta).ConfigureAwait(false);
+            meta = await cfg.Stremio!.GetMetaAsync(meta, cancellationToken: ct).ConfigureAwait(false);
 
             if (meta is null)
             {
@@ -1700,6 +1700,18 @@ public sealed class GelatoManager(
             return 0;
         }
 
+        // Reject an invalid or moved scoped item before asking either provider.
+        var scoped = LatAdd.QualityPath.IsScoped(video.Path);
+        var fourK = false;
+        if (scoped)
+        {
+            if (
+                !LatAdd.QualityPath.TryRead(video.Path, out var library, out fourK)
+                || !libraryManager.GetCollectionFolders(video).Select(f => f.Id).Distinct().SequenceEqual([library])
+            )
+                return 0;
+        }
+
         var uri = StremioUri.FromBaseItem(video);
         if (uri is null)
         {
@@ -1745,6 +1757,9 @@ public sealed class GelatoManager(
             .Select(s => s!)
             .ToList();
 
+        if (scoped)
+            acceptable.RemoveAll(s => !LatAdd.LatAddStreams.MatchesTier(s, fourK));
+
         // LAT-ADD: one version per quality, the permission clips dropped, the relayed twin the
         // primary URL and the node's own its fallback. Other addons' rows pass through (fork §3.1).
         acceptable = LatAdd.LatAddStreams.GroupVersions(
@@ -1777,6 +1792,8 @@ public sealed class GelatoManager(
             .OfType<Video>()
             .Where(v =>
                 v.IsStremioNonPrimary()
+                // An orphan row has no trustworthy tier. Never adopt it into a split library.
+                && (!scoped || v.PrimaryVersionId == video.Id)
                 && (
                     v.PrimaryVersionId is not { } owner
                     || owner == video.Id
@@ -2449,6 +2466,92 @@ public sealed class GelatoManager(
     private static bool IsLocalSeries(Series series) =>
         series.IsFileProtocol || string.IsNullOrEmpty(series.Path);
 
+    internal async Task RetireQualityItem(Video stub, Video file, CancellationToken ct)
+    {
+        if (!LatAdd.QualityPath.TryRead(stub.Path, out var owner, out _)
+            || stub.IsFileProtocol || stub.IsLocked || !file.IsFileProtocol || file.HasStremioId()
+            || !File.Exists(file.Path) || stub.Id == file.Id
+            || !libraryManager.GetCollectionFolders(stub).Select(f => f.Id).Distinct().SequenceEqual([owner])
+            || !libraryManager.GetCollectionFolders(file).Select(f => f.Id).Distinct().SequenceEqual([owner]))
+            return;
+
+        // A failed read, save or link migration must leave the placeholder in place.
+        using (var stream = File.Open(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            if (stream.Length == 0)
+                return;
+        foreach (var user in userManager.GetUsers())
+        {
+            ct.ThrowIfCancellationRequested();
+            var old = userDataManager.GetUserData(user, stub);
+            if (old is null)
+                continue;
+            var data = userDataManager.GetUserData(user, file);
+            if (data is null)
+                return;
+            if ((old.LastPlayedDate ?? DateTime.MinValue) > (data.LastPlayedDate ?? DateTime.MinValue)
+                || (data.LastPlayedDate is null && data.PlaybackPositionTicks == 0 && !data.Played))
+            {
+                data.PlaybackPositionTicks = old.PlaybackPositionTicks;
+                data.Played = old.Played;
+                data.LastPlayedDate = old.LastPlayedDate;
+            }
+            data.IsFavorite |= old.IsFavorite;
+            data.PlayCount = Math.Max(data.PlayCount, old.PlayCount);
+            userDataManager.SaveUserData(user, file, data, UserDataSaveReason.UpdateUserData, ct);
+        }
+        await libraryManager.RerouteLinkedChildReferencesAsync(stub.Id, file.Id).ConfigureAwait(false);
+        var owned = libraryManager.GetLinkedAlternateVersions(stub)
+            .Where(row => row.IsStreamRow() && row.PrimaryVersionId == stub.Id)
+            .ToList();
+        DeleteStreamRows(stub, owned, ct);
+        libraryManager.DeleteItem(stub, new DeleteOptions { DeleteFileLocation = false });
+        if (stub is Episode episode)
+            RemoveEmptyQualityShell(episode, file as Episode, ct);
+    }
+
+    /// <summary>
+    /// Once the local series has replaced every episode of a series the quality import
+    /// created, the empty stand-in would show as a second card with the same name.
+    /// </summary>
+    private void RemoveEmptyQualityShell(Episode stub, Episode? local, CancellationToken ct)
+    {
+        int Remaining(Guid ancestor) => libraryManager
+            .GetItemList(new InternalItemsQuery
+            {
+                AncestorIds = [ancestor],
+                IncludeItemTypes = [BaseItemKind.Episode],
+                Recursive = true,
+                IsVirtualItem = false,
+                Limit = 1,
+            })
+            .Count;
+
+        if (libraryManager.GetItemById(stub.SeasonId) is Season season
+            && LatAdd.QualityShows.IsEmptyGelatoSeason(season, Remaining(season.Id)))
+            libraryManager.DeleteItem(season, new DeleteOptions { DeleteFileLocation = false });
+
+        if (libraryManager.GetItemById(stub.SeriesId) is not Series shell
+            || !LatAdd.QualityShows.IsEmptyShell(shell, Remaining(shell.Id)))
+            return;
+
+        // A favorite series stays a favorite in the local series that replaced it.
+        if (local is not null && libraryManager.GetItemById(local.SeriesId) is Series target
+            && target.Id != shell.Id)
+        {
+            foreach (var user in userManager.GetUsers())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (userDataManager.GetUserData(user, shell) is not { IsFavorite: true }
+                    || userDataManager.GetUserData(user, target) is not { IsFavorite: false } data)
+                    continue;
+                data.IsFavorite = true;
+                userDataManager.SaveUserData(user, target, data, UserDataSaveReason.UpdateUserData, ct);
+            }
+        }
+        libraryManager.DeleteItem(shell, new DeleteOptions { DeleteFileLocation = false });
+        _log.LogInformation("LAT-ADD removed an empty series replaced by local files.");
+    }
+
     /// <summary>
     /// Whether the series still carries the tree it was extended with: the mark the sync task
     /// leaves, and at least one of the seasons Gelato added.
@@ -2515,7 +2618,9 @@ public sealed class GelatoManager(
 
         foreach (var slot in slots)
         {
-            var shadowed = slot.Where(e => e.HasStremioId() && !e.IsFileProtocol).ToList();
+            var shadowed = slot
+                .Where(e => e.HasStremioId() && !e.IsFileProtocol && !LatAdd.QualityPath.IsScoped(e.Path))
+                .ToList();
             if (
                 shadowed.Count == 0
                 || slot.FirstOrDefault(e => e.IsFileProtocol && !e.HasStremioId()) is not { } file
@@ -2573,9 +2678,26 @@ public sealed class GelatoManager(
         StremioMeta seriesMeta,
         CancellationToken ct,
         Series? existingSeries = null,
-        Folder? root = null
+        Folder? root = null,
+        LatAdd.QualityEpisodes? planned = null
     )
     {
+        if (planned is not null)
+        {
+            if (
+                existingSeries is null
+                || seriesMeta.Id != planned.Id
+                || (IsLocalSeries(existingSeries)
+                    ? !LatAdd.QualityPath.ProviderIds(existingSeries.ProviderIds).Contains(planned.Id)
+                    : existingSeries.Path != planned.SeriesPath)
+                || !libraryManager.GetCollectionFolders(existingSeries)
+                    .Select(f => f.Id)
+                    .Distinct()
+                    .SequenceEqual([planned.Library])
+            )
+                throw new ArgumentException("The episode plan does not match the target series.");
+        }
+
         // A catalog with a folder of its own creates its series there.
         var seriesRootFolder = root ?? cfg.SeriesFolder;
 
@@ -2583,9 +2705,9 @@ public sealed class GelatoManager(
 
         if (existingSeries is not null)
         {
-            // Local (non-gelato) series — use as-is, no creation needed
             series = existingSeries;
-            RemoveShadowedEpisodes(series, ct);
+            if (planned is null && !LatAdd.QualityPath.IsScoped(series.Path))
+                RemoveShadowedEpisodes(series, ct);
         }
         else
         {
@@ -2637,9 +2759,16 @@ public sealed class GelatoManager(
 
         var stopwatch = Stopwatch.StartNew();
 
-        // Group episodes by season
-        var seasonGroups = (seriesMeta.Videos ?? Enumerable.Empty<StremioMeta>())
-            .Where(e => e.Season.HasValue && (e.Episode.HasValue || e.Number.HasValue))
+        // A normal refresh has no per-episode availability and must not fill a scoped tree.
+        if (planned is null && LatAdd.QualityPath.IsScoped(series.Path))
+            return series;
+
+        var videos = (seriesMeta.Videos ?? Enumerable.Empty<StremioMeta>())
+            .Where(e => e.Season.HasValue && (e.Episode.HasValue || e.Number.HasValue));
+        if (planned is not null)
+            videos = planned.SelectMissing(videos);
+
+        var seasonGroups = videos
             .OrderBy(e => e.Season)
             .ThenBy(e => e.Episode ?? e.Number)
             .GroupBy(e => e.Season!.Value)
@@ -2682,7 +2811,7 @@ public sealed class GelatoManager(
             .ToDictionary(g => g.Key, g => g.First());
 
         // Fetch all existing episodes for this series in one query, grouped by season
-        var existingEpisodesBySeason = libraryManager
+        var seriesEpisodes = libraryManager
             .GetItemList(
                 new InternalItemsQuery
                 {
@@ -2693,17 +2822,19 @@ public sealed class GelatoManager(
                 }
             )
             .OfType<Episode>()
+            .ToList();
+        // A filled Jellyfin placeholder keeps its original id, which is not the path hash.
+        var occupiedPaths = planned is null ? null : seriesEpisodes
+            .Where(e => LatAdd.QualityPath.IsScoped(e.Path))
+            .Select(e => e.Path)
+            .ToHashSet(StringComparer.Ordinal);
+        var existingEpisodesBySeason = seriesEpisodes
             .Where(x => !x.IsStremioNonPrimary() && x.IndexNumber.HasValue && x.ParentIndexNumber.HasValue)
             .GroupBy(e => e.ParentIndexNumber!.Value)
             .ToDictionary(
                 g => g.Key,
-                g =>
-                    g.GroupBy(e => e.IndexNumber!.Value)
-                        // A local episode and a Gelato one can share a number; update the Gelato one.
-                        .ToDictionary(
-                            n => n.Key,
-                            n => n.FirstOrDefault(e => e.HasStremioId()) ?? n.First()
-                        )
+                g => g.GroupBy(e => e.IndexNumber!.Value)
+                    .ToDictionary(n => n.Key, n => n.ToArray())
             );
 
         var seasonsInserted = 0;
@@ -2812,7 +2943,7 @@ public sealed class GelatoManager(
                 newSeasons.Add(season);
                 seasonsInserted++;
             }
-            else if (season.HasStremioId() && season.IsFileProtocol)
+            else if (planned is null && season.HasStremioId() && season.IsFileProtocol)
             {
                 // Added by an older Gelato below a local series, so still carrying a path that
                 // looks like a folder on disk. Repair it before the next scan takes the season
@@ -2841,10 +2972,27 @@ public sealed class GelatoManager(
                     continue;
                 }
 
-                if (existingEpisodes.TryGetValue(index.Value, out var existingEpisode))
+                if (existingEpisodes.TryGetValue(index.Value, out var matches))
                 {
+                    var existingEpisode = matches.FirstOrDefault(e => e.HasStremioId()) ?? matches[0];
+                    if (planned is not null
+                        && existingEpisode.IsVirtualItem
+                        && matches.Length == 1
+                        && planned.PathFor(seasonIndex, index.Value) is { } path
+                        && !occupiedPaths!.Contains(path)
+                        && ExistingItemAt<Episode>(path) is null
+                        && LatAdd.MissingEpisode.TryFill(
+                            existingEpisode, series.Id, season.Id, path, epMeta.Id))
+                    {
+                        updatedEpisodes.Add(existingEpisode);
+                    }
                     // Local episodes (no Stremio id) keep the metadata of their own library.
-                    if (existingEpisode.HasStremioId() && ApplyEpisodeMeta(existingEpisode, epMeta))
+                    else if (
+                        planned is null
+                        && !LatAdd.QualityPath.IsScoped(existingEpisode.Path)
+                        && existingEpisode.HasStremioId()
+                        && ApplyEpisodeMeta(existingEpisode, epMeta)
+                    )
                     {
                         _log.LogTrace("Updated episode {EpisodeName}", existingEpisode.Name);
                         updatedEpisodes.Add(existingEpisode);
@@ -2861,7 +3009,9 @@ public sealed class GelatoManager(
                 );
 
                 epMeta.Type = StremioMediaType.Episode;
-                var ownPath = VirtualEpisodePath(series, epMeta);
+                var ownPath = planned is null
+                    ? VirtualEpisodePath(series, epMeta)
+                    : planned.PathFor(seasonIndex, index.Value);
                 if (IntoBaseItem(epMeta, ownPath) is not Episode episode)
                 {
                     _log.LogWarning(
@@ -2870,6 +3020,11 @@ public sealed class GelatoManager(
                     );
                     continue;
                 }
+
+                // A retry must never take a scoped episode away from another parent.
+                if (planned is not null && (occupiedPaths!.Contains(episode.Path)
+                    || ExistingItemAt<Episode>(episode.Path) is not null))
+                    continue;
 
                 // Same as the season above: an episode of this series whose Season/Episode
                 // someone cleared or changed is not in the lookup, but its row still lives at the
@@ -2912,7 +3067,7 @@ public sealed class GelatoManager(
                 // What was watched in the other copy of the show is watched here as well, from
                 // the start: until now both listed the same episode.
                 if (
-                    ownPath is not null
+                    planned is null && ownPath is not null
                     && ExistingItemAt<Episode>($"gelato://stub/{epMeta.Id}") is { } twin
                 )
                     twins.Add((episode, twin));
@@ -3322,6 +3477,7 @@ public sealed class GelatoManager(
                 }
             )
             .OfType<Series>()
+            .Where(s => !LatAdd.QualityPath.IsScoped(s.Path))
             .ToList();
 
         var continuingLocalSeries = cfg.ExtendLocalSeriesTrees
@@ -3435,7 +3591,9 @@ public sealed class GelatoManager(
             .GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Series] })
             .OfType<Series>()
             .ToList();
-        var gelatoSeries = allSeries.Where(s => s.HasStremioId() && !IsLocalSeries(s)).ToList();
+        var gelatoSeries = allSeries
+            .Where(s => s.HasStremioId() && !IsLocalSeries(s) && !LatAdd.QualityPath.IsScoped(s.Path))
+            .ToList();
         if (gelatoSeries.Count == 0)
             return;
 
@@ -3466,6 +3624,7 @@ public sealed class GelatoManager(
                 )
                 .Any(e =>
                     !e.IsStremioNonPrimary()
+                    && !LatAdd.QualityPath.IsScoped(e.Path)
                     && (
                         e.Path?.StartsWith("gelato://stub/", StringComparison.OrdinalIgnoreCase)
                         ?? false
@@ -3628,7 +3787,9 @@ public sealed class GelatoManager(
         // show's own episodes out of the library — with the seasons they emptied — while the files
         // stayed on disk, so only a rescan of the library brought them back (lostb1t/Gelato#153).
         var virtualEpisodes = allEpisodes
-            .Where(ep => ep.HasStremioId() && !ep.IsFileProtocol)
+            .Where(ep =>
+                ep.HasStremioId() && !ep.IsFileProtocol && !LatAdd.QualityPath.IsScoped(ep.Path)
+            )
             .ToList();
 
         // With no episode to remove the rest still runs: a season Gelato added can be left empty,
@@ -4027,7 +4188,8 @@ public sealed class GelatoManager(
         // commonly emit "imdb_id": "" rather than omitting the field, and `??`
         // does not treat an empty string as missing - so a meta carrying a
         // perfectly good id (e.g. "tmdb:456173") reached StremioUri with "".
-        var externalId = !string.IsNullOrWhiteSpace(meta.ImdbId) ? meta.ImdbId : id;
+        var externalId = !LatAdd.QualityPath.IsScoped(path) && !string.IsNullOrWhiteSpace(meta.ImdbId)
+            ? meta.ImdbId : id;
 
         // Every caller of IntoBaseItem already skips a null return, so honour
         // that contract instead of throwing: an exception here aborts the whole
