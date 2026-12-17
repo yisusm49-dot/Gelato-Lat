@@ -9,6 +9,14 @@
     "owner": "lstb1t",
     "versions": [
       {
+        "changelog": "Opt-in hourly LAT-ADD sync into four selected libraries (regular/4K movies and series) with preview, canary and one-time catch-up (#21, #22, #23). Missing episodes filled in place; addon requests paced; stand-in series give way to local ones and are removed when empty. Note: Import Catalogs no longer has a default daily trigger.",
+        "checksum": "bf20fd20a5b3579a1a01f048a82f4667",
+        "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1003/gelato_0.26.28.1003.zip",
+        "targetAbi": "12.1.0.0",
+        "timestamp": "2026-12-17T22:24:53Z",
+        "version": "0.26.28.1003"
+      },
+      {
         "changelog": "- Un addon que pide esperar con Retry-After ya no bloquea más de 30 s, y el timeout de quien llama ahora corta la petición HTTP (#15).\n- Dos archivos cuyo id solo difiere en mayúsculas ya no se funden en una sola versión (#16).\n- Al abrir una ficha, la espera de los streams es de 10 s como máximo; si el addon tarda más, la sincronización termina en segundo plano (#19).",
         "checksum": "e143b249f6217789436946f1768aa2db",
         "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1002/gelato_0.26.28.1002.zip",
