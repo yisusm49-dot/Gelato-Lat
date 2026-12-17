@@ -13,13 +13,22 @@ internal sealed class QualityCatchUp
     internal bool More => _remaining is { Count: > 0 } && _batches < MaxBatches;
     internal bool First => _batches == 0;
 
-    internal static QualityCatchUp? Claim(string directory)
+    internal static QualityCatchUp? Claim(string directory, Action<string>? skipped = null)
     {
         var marker = Path.Combine(directory, "catch-up.once");
         if (!File.Exists(marker))
             return null;
         // Consume before any remote work. A restart must not replay a bulk pass.
-        File.Move(marker, marker + ".claimed", true);
+        try
+        {
+            File.Move(marker, marker + ".claimed", true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An unclaimable marker skips the catch-up, never the hourly sync.
+            skipped?.Invoke(ex.Message);
+            return null;
+        }
         return new QualityCatchUp();
     }
 

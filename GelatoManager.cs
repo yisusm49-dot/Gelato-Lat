@@ -2505,6 +2505,51 @@ public sealed class GelatoManager(
             .ToList();
         DeleteStreamRows(stub, owned, ct);
         libraryManager.DeleteItem(stub, new DeleteOptions { DeleteFileLocation = false });
+        if (stub is Episode episode)
+            RemoveEmptyQualityShell(episode, file as Episode, ct);
+    }
+
+    /// <summary>
+    /// Once the local series has replaced every episode of a series the quality import
+    /// created, the empty stand-in would show as a second card with the same name.
+    /// </summary>
+    private void RemoveEmptyQualityShell(Episode stub, Episode? local, CancellationToken ct)
+    {
+        int Remaining(Guid ancestor) => libraryManager
+            .GetItemList(new InternalItemsQuery
+            {
+                AncestorIds = [ancestor],
+                IncludeItemTypes = [BaseItemKind.Episode],
+                Recursive = true,
+                IsVirtualItem = false,
+                Limit = 1,
+            })
+            .Count;
+
+        if (libraryManager.GetItemById(stub.SeasonId) is Season season
+            && LatAdd.QualityShows.IsEmptyGelatoSeason(season, Remaining(season.Id)))
+            libraryManager.DeleteItem(season, new DeleteOptions { DeleteFileLocation = false });
+
+        if (libraryManager.GetItemById(stub.SeriesId) is not Series shell
+            || !LatAdd.QualityShows.IsEmptyShell(shell, Remaining(shell.Id)))
+            return;
+
+        // A favorite series stays a favorite in the local series that replaced it.
+        if (local is not null && libraryManager.GetItemById(local.SeriesId) is Series target
+            && target.Id != shell.Id)
+        {
+            foreach (var user in userManager.GetUsers())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (userDataManager.GetUserData(user, shell) is not { IsFavorite: true }
+                    || userDataManager.GetUserData(user, target) is not { IsFavorite: false } data)
+                    continue;
+                data.IsFavorite = true;
+                userDataManager.SaveUserData(user, target, data, UserDataSaveReason.UpdateUserData, ct);
+            }
+        }
+        libraryManager.DeleteItem(shell, new DeleteOptions { DeleteFileLocation = false });
+        _log.LogInformation("LAT-ADD removed an empty series replaced by local files.");
     }
 
     /// <summary>

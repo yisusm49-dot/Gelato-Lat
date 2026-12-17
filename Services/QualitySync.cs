@@ -33,7 +33,8 @@ internal sealed class QualitySync(
             {
                 try
                 {
-                    var pass = QualityCatchUp.Claim(Path.Combine(paths.DataPath, "Gelato"));
+                    var pass = QualityCatchUp.Claim(Path.Combine(paths.DataPath, "Gelato"), reason =>
+                        log.LogWarning("LAT-ADD catch-up skipped, marker not claimable: {Reason}", reason));
                     do
                     {
                         if (pass is { First: false })
@@ -49,7 +50,11 @@ internal sealed class QualitySync(
                 }
                 catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
-                    log.LogWarning("LAT-ADD sync stopped ({Failure})", ex.GetType().Name);
+                    // Our own messages carry no addon URL. Others may include the token, so log their type only.
+                    if (ex is ArgumentException or InvalidDataException)
+                        log.LogWarning("LAT-ADD sync stopped: {Reason}", ex.Message);
+                    else
+                        log.LogWarning("LAT-ADD sync stopped ({Failure})", ex.GetType().Name);
                 }
             }
             await Task.Delay(TimeSpan.FromHours(1), stoppingToken);
@@ -164,11 +169,11 @@ internal sealed class QualitySync(
                         var tree = episodes[(target, id)];
                         if (meta.Videos == null || !tree.SelectMissing(meta.Videos).Any())
                             continue;
-                        var existing = inventory.Shows.Where(s => s.Library == target && s.Id == id)
-                            .Select(s => s.Show).DistinctBy(s => s.Id).ToArray();
-                        if (existing.Length > 1)
+                        // Once the local series is scanned it wins over the stand-in we created.
+                        if (!QualityShows.TryPick(inventory.Shows
+                                .Where(s => s.Library == target && s.Id == id).Select(s => s.Show),
+                                out var show))
                             continue;
-                        var show = existing.SingleOrDefault();
                         if (show == null)
                             show = await Create(root, meta, tree.SeriesPath, ct) as Series;
                         if (show == null || manager.IsBeingScanned(show)

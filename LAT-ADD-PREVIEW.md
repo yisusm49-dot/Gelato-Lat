@@ -160,3 +160,16 @@ A scan, configuration change, stale snapshot, rate limit or error can end
 the pass early. Interruptions do not replay it on restart. Regular hourly
 sync handles remaining gaps. Check the configured preview for remaining
 slots instead of treating attempted titles as successful imports.
+
+## Series replaced by local files
+
+A series that exists only in LAT-ADD is created as a stand-in in the target
+library. Once the library's own series with the same provider ID is scanned,
+new episodes go to that local series. Each stand-in episode is retired when
+its local file is readable. When the stand-in has no episodes left, its empty
+Gelato seasons and the series itself are removed, and a favorite series stays
+a favorite on the local one. Until then both series can appear side by side.
+
+If `catch-up.once` cannot be renamed, the catch-up is skipped with a
+`LAT-ADD catch-up skipped` warning that gives the reason. Hourly sync runs as
+usual. Fix the permissions and create the marker again.

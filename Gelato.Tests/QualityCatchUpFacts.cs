@@ -78,4 +78,23 @@ public sealed class QualityCatchUpFacts
         }
         finally { dir.Delete(true); }
     }
+
+    [Fact]
+    public void UnclaimableMarkerSkipsCatchUpButNotHourlySync()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var marker = Path.Combine(dir.FullName, "catch-up.once");
+            File.WriteAllText(marker, "");
+            // A non-empty directory where the claimed marker goes makes the rename fail.
+            Directory.CreateDirectory(marker + ".claimed");
+            File.WriteAllText(Path.Combine(marker + ".claimed", "keep"), "");
+            string? reason = null;
+            Assert.Null(QualityCatchUp.Claim(dir.FullName, r => reason = r));
+            Assert.False(string.IsNullOrEmpty(reason));
+            Assert.True(File.Exists(marker));
+        }
+        finally { dir.Delete(true); }
+    }
 }
