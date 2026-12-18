@@ -10,6 +10,7 @@ namespace Gelato.Services;
 internal sealed class AvailabilityClient(HttpClient http, string directory, TimeProvider clock)
     : IDisposable
 {
+    internal const string RequestScope = "availability";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
