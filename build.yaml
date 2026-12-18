@@ -1,7 +1,7 @@
 ---
 name: "Gelato"
 guid: "94EA4E14-8163-4989-96FE-0A2094BC2D6A"
-version: "0.26.28.1003"
+version: "0.26.28.1004"
 targetAbi: "12.1.0.0"
 framework: "net10.0"
 owner: "lstb1t"
@@ -14,7 +14,5 @@ category: "General"
 # The card in the plugin catalog; Jellyfin downloads it when it reads the repository.
 imageUrl: "https://raw.githubusercontent.com/lostb1t/Gelato/main/banner.png"
 changelog: >
-  LAT-ADD fork (0.26.28.1003): opt-in hourly sync of missing LAT-ADD titles into four
-  selected libraries (regular and 4K movies and series), with preview, five-title canary
-  and one-time catch-up (#21, #22); missing episodes are filled in place; addon requests
-  are paced; a LAT-ADD stand-in series gives way to the local one and is removed when empty.
+  LAT-ADD fork (0.26.28.1004): a 429 from availability.json (its own hourly limit) no
+  longer blocks meta and stream requests to the same addon for an hour (#24).
