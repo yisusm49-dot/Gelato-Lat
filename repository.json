@@ -9,6 +9,14 @@
     "owner": "lstb1t",
     "versions": [
       {
+        "changelog": "A 429 from availability.json (its own hourly limit) no longer blocks meta and stream requests to the same addon for an hour (#24).",
+        "checksum": "f56277881e87204292e2273d5b92c31e",
+        "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1004/gelato_0.26.28.1004.zip",
+        "targetAbi": "12.1.0.0",
+        "timestamp": "2026-12-18T18:41:56Z",
+        "version": "0.26.28.1004"
+      },
+      {
         "changelog": "Opt-in hourly LAT-ADD sync into four selected libraries (regular/4K movies and series) with preview, canary and one-time catch-up (#21, #22, #23). Missing episodes filled in place; addon requests paced; stand-in series give way to local ones and are removed when empty. Note: Import Catalogs no longer has a default daily trigger.",
         "checksum": "bf20fd20a5b3579a1a01f048a82f4667",
         "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1003/gelato_0.26.28.1003.zip",
