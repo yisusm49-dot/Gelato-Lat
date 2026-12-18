@@ -5,10 +5,17 @@ using System.Net.Http.Headers;
 namespace Gelato.Services;
 
 /// <summary>Paces addon API calls from this Jellyfin process and shares the addon's 429 cooldown.</summary>
-internal sealed class AddonRequestHandler(Func<int> readIntervalMs) : DelegatingHandler
+/// <param name="readIntervalMs">Minimum gap between request starts at one origin.</param>
+/// <param name="scope">Requests in different scopes keep separate pacing and cooldowns, so a
+/// separately rate-limited endpoint (availability.json) cannot block meta and stream calls.</param>
+internal sealed class AddonRequestHandler(Func<int> readIntervalMs, string scope = "addon")
+    : DelegatingHandler
 {
-    // Addon profiles and HttpClient handler lifetimes share one budget at the same origin.
-    private static readonly ConcurrentDictionary<(string Scheme, string Host, int Port), OriginBudget>
+    // Addon profiles and HttpClient handler lifetimes share one budget at the same origin and scope.
+    private static readonly ConcurrentDictionary<
+        (string Scope, string Scheme, string Host, int Port),
+        OriginBudget
+    >
         Budgets = new();
 
     protected override async Task<HttpResponseMessage> SendAsync(
@@ -17,7 +24,7 @@ internal sealed class AddonRequestHandler(Func<int> readIntervalMs) : Delegating
     )
     {
         var uri = request.RequestUri!;
-        var budget = Budgets.GetOrAdd((uri.Scheme, uri.IdnHost, uri.Port), static _ => new());
+        var budget = Budgets.GetOrAdd((scope, uri.Scheme, uri.IdnHost, uri.Port), static _ => new());
         budget.ThrowIfCoolingDown();
         await budget.Starts.WaitAsync(cancellationToken).ConfigureAwait(false);
 

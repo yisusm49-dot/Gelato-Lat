@@ -158,6 +158,39 @@ public sealed class ProviderCancellationFacts
     }
 
     [Fact]
+    public async Task AvailabilityRateLimit_DoesNotBlockMetaRequests()
+    {
+        var origin = $"https://{Guid.NewGuid():N}.test";
+        using var availability = new HttpClient(
+            new AddonRequestHandler(() => 0, AvailabilityClient.RequestScope)
+            {
+                InnerHandler = new FakeHandler(
+                    (_, _) =>
+                    {
+                        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromHours(1));
+                        return Task.FromResult(response);
+                    }
+                ),
+            }
+        );
+        var limited = await availability.GetAsync($"{origin}/config/availability.json");
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+
+        var metas = 0;
+        var browser = NewProvider(
+            $"{origin}/config",
+            (_, _) =>
+            {
+                metas++;
+                return Json("{}");
+            }
+        );
+        await browser.GetMetaAsync("tt0000001", StremioMediaType.Movie);
+        Assert.Equal(1, metas);
+    }
+
+    [Fact]
     public async Task CatalogCancellation_StopsARequestWaitingForItsTurn()
     {
         var origin = $"https://{Guid.NewGuid():N}.test";

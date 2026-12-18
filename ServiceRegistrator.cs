@@ -58,8 +58,12 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton(sp =>
         {
             var paths = sp.GetRequiredService<MediaBrowser.Common.Configuration.IApplicationPaths>();
-            var handler = new AddonRequestHandler(() => GelatoPlugin.Instance?.Configuration.AddonRequestIntervalMs
-                ?? PluginConfiguration.DefaultAddonRequestIntervalMs)
+            // availability.json has its own hourly limit and remembers its Retry-After on disk.
+            var handler = new AddonRequestHandler(
+                () => GelatoPlugin.Instance?.Configuration.AddonRequestIntervalMs
+                    ?? PluginConfiguration.DefaultAddonRequestIntervalMs,
+                AvailabilityClient.RequestScope
+            )
             {
                 InnerHandler = new SocketsHttpHandler
                 {
