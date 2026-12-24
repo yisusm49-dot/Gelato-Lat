@@ -13,6 +13,7 @@ using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.MediaSegments;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Playlists;
@@ -173,6 +174,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
             .DecorateSingle<ICollectionManager, CollectionManagerDecorator>()
             .DecorateSingle<IPlaylistManager, PlaylistManagerDecorator>()
             .DecorateSingle<ISubtitleManager, SubtitleManagerDecorator>()
+            .DecorateSingle<ISubtitleEncoder, SubtitleEncoderDecorator>()
             .DecorateSingle<IProviderManager, ProviderManagerDecorator>()
             .DecorateSingle<IImageProcessor, ImageProcessorDecorator>()
             .DecorateSingle<ITrickplayManager, TrickplayManagerDecorator>()
