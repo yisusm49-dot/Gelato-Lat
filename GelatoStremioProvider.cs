@@ -1023,13 +1023,8 @@ public class GelatoStremioProvider(
         CancellationToken cancellationToken = default
     )
     {
-        var manifest = await GetManifestAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (
-            manifest?.Resources is { } resources
-            && !resources.Any(r => string.Equals(r.Name, "subtitles", StringComparison.OrdinalIgnoreCase))
-        )
-            return [];
-
+        // Asked even when the manifest does not declare it: LAT-ADD leaves "subtitles" out so
+        // Stremio does not list the embedded ones twice, and still answers (#25).
         var url = BuildUrl(["subtitles", mediaType.ToString().ToLower(), id]);
         var r = await GetJsonAsync<StremioSubtitleResponse>(url, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
