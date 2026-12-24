@@ -217,11 +217,10 @@ public sealed class ProviderCancellationFacts
     }
 
     [Theory]
-    [InlineData("stream", false)]
-    [InlineData("subtitles", true)]
-    public async Task SubtitleEndpoint_IsUsedWhenTheManifestAdvertisesIt(string resource, bool expected)
+    [InlineData("stream")]
+    [InlineData("subtitles")]
+    public async Task SubtitleEndpoint_IsUsedWhateverTheManifestDeclares(string resource)
     {
-        var subtitleRequests = 0;
         var provider = NewProvider(
             "https://subtitles-addon.test/config",
             (request, _) =>
@@ -230,14 +229,15 @@ public sealed class ProviderCancellationFacts
                 if (path.EndsWith("/manifest.json", StringComparison.Ordinal))
                     return Json($$"""{"resources":["{{resource}}"]}""");
 
-                subtitleRequests++;
                 Assert.EndsWith("/subtitles/movie/tt0000001.json", path);
-                return Json("""{"subtitles":[]}""");
+                return Json("""{"subtitles":[{"id":"file-3","url":"https://node.test/3.srt","lang":"spa"}]}""");
             }
         );
 
-        Assert.Empty(await provider.GetSubtitlesAsync("tt0000001", StremioMediaType.Movie));
-        Assert.Equal(expected ? 1 : 0, subtitleRequests);
+        var subtitle = Assert.Single(
+            await provider.GetSubtitlesAsync("tt0000001", StremioMediaType.Movie)
+        );
+        Assert.Equal("file-3", subtitle.Id);
     }
 
     private static Task<HttpResponseMessage> Json(string body) =>
