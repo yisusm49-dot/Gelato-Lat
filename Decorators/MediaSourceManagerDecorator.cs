@@ -153,14 +153,21 @@ public sealed class MediaSourceManagerDecorator : IMediaSourceManager
         );
     }
 
-    public Task<IReadOnlyList<MediaSourceInfo>> GetPlaybackMediaSources(
+    public async Task<IReadOnlyList<MediaSourceInfo>> GetPlaybackMediaSources(
         BaseItem item,
         User user,
         bool allowMediaProbe,
         bool enablePathSubstitution,
         CancellationToken ct
-    ) =>
-        Playback.GetPlaybackMediaSources(item, user, allowMediaProbe, enablePathSubstitution, ct);
+    )
+    {
+        var sources = await Playback
+            .GetPlaybackMediaSources(item, user, allowMediaProbe, enablePathSubstitution, ct)
+            .ConfigureAwait(false);
+        return LatAdd.EmbeddedSubtitles.Serving.Value
+            ? sources.Select(LatAdd.EmbeddedSubtitles.FromAddon).ToList()
+            : sources;
+    }
 
     /// <inheritdoc cref="VersionOrder.FollowBingeGroup"/>
     public void FollowBingeGroup(BaseItem played, string? mediaSourceId, BaseItem next, User user) =>

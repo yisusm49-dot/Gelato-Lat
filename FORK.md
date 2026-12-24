@@ -48,6 +48,7 @@ subconjuntos). Para habilitar el respaldo relay→nodo, activa `PlaybackFailover
 | Manifest (§2) | `resources` acepta forma corta (string) u objeto; un string hereda `types`/`idPrefixes` del manifest raíz. |
 | Identidad (§4.1) | GUID estable por path `/media/<id>/<archivo>` sin firma; directo y ⚡ comparten versión. Solo para URLs `/media/` (#3). |
 | Versiones (§3.1/§3.2) | Una versión por calidad, gemelas ⚡ fusionadas, relay primero con el nodo de respaldo, nombres de una línea sin emoji, clips ⛔ descartados. |
+| Subtítulos (#27) | Las pistas de texto embebidas se leen del addon (`&sub=<índice>.<srt\|ass>`), no extrayéndolas del video entero. Sin configurar idiomas; si el addon falla, Jellyfin las extrae. |
 | Vencimiento (§4.2) | URL vencida → re-sync (máx. 10 s, #5) y reintento con firma fresca. |
 | Import (§3.4) | `CatalogMaxItems` 2000, `LazyImages` on, `ImportPeople`/`PeopleLimit`, `MetaConcurrency`, intervalo de consultas al addon, pausa compartida ante 429 y reintentos ante 5xx. |
 | Identificación (§4.3) | User-Agent `Gelato-LAT-ADD/<versión>`. |
