@@ -9,6 +9,14 @@
     "owner": "lstb1t",
     "versions": [
       {
+        "changelog": "Embedded text subtitles are read from the addon instead of out of the whole video, so they show in seconds instead of minutes. No settings needed (#27).\n\nImage subtitles (PGS) and subtitles burnt in by a transcode still read the whole video.",
+        "checksum": "6ea0f46aec03b3503db46f35ce38ecd0",
+        "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1006/gelato_0.26.28.1006.zip",
+        "targetAbi": "12.1.0.0",
+        "timestamp": "2026-12-24T01:34:34Z",
+        "version": "0.26.28.1006"
+      },
+      {
         "changelog": "Subtitles from the addon work again. Since 0.26.28.1003 they were never requested, so Jellyfin read the whole video to extract them (#25).\n\nTo download them automatically, choose the languages in each library's subtitle download settings.",
         "checksum": "efb3b130e3ebe1a91ac15ddfd9386f2d",
         "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1005/gelato_0.26.28.1005.zip",
