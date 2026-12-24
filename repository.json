@@ -9,6 +9,14 @@
     "owner": "lstb1t",
     "versions": [
       {
+        "changelog": "Subtitles from the addon work again. Since 0.26.28.1003 they were never requested, so Jellyfin read the whole video to extract them (#25).\n\nTo download them automatically, choose the languages in each library's subtitle download settings.",
+        "checksum": "efb3b130e3ebe1a91ac15ddfd9386f2d",
+        "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1005/gelato_0.26.28.1005.zip",
+        "targetAbi": "12.1.0.0",
+        "timestamp": "2026-12-24T01:17:16Z",
+        "version": "0.26.28.1005"
+      },
+      {
         "changelog": "A 429 from availability.json (its own hourly limit) no longer blocks meta and stream requests to the same addon for an hour (#24).",
         "checksum": "f56277881e87204292e2273d5b92c31e",
         "sourceUrl": "https://github.com/yisusm49-dot/Gelato-Lat/releases/download/v0.26.28.1004/gelato_0.26.28.1004.zip",
